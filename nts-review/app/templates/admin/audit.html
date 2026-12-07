@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>감사 로그</h1>
+<form method="get" class="row wrap card">
+  <label>행위<select name="action"><option value="">전체</option>{% for a in actions %}<option {{ 'selected' if f.action == a }}>{{ a }}</option>{% endfor %}</select></label>
+  <label>사번<input name="emp" value="{{ f.emp }}"></label>
+  <label>시작일<input type="date" name="from" value="{{ f['from'] }}"></label>
+  <label>종료일<input type="date" name="to" value="{{ f.to }}"></label>
+  <button class="btn">조회</button>
+</form>
+<p class="muted small">최근 500건까지 표시합니다. 감사 로그는 수정·삭제할 수 없습니다.</p>
+<table class="card">
+  <thead><tr><th>일시</th><th>사용자</th><th>행위</th><th>대상</th><th>결과</th><th>IP</th><th>상세</th></tr></thead>
+  <tbody>
+  {% for l in logs %}
+  <tr><td class="nowrap">{{ l.occurred_at|dt }}</td><td>{{ l.user.emp_no ~ ' ' ~ l.user.name if l.user else '-' }}</td>
+    <td>{{ l.action }}</td><td>{{ (l.target_type or '') ~ (':' ~ l.target_id if l.target_id else '') }}</td>
+    <td>{{ l.result }}</td><td>{{ l.ip or '' }}</td><td><code class="small">{{ l.detail_json or '' }}</code></td></tr>
+  {% else %}<tr><td colspan="7" class="muted">기록이 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

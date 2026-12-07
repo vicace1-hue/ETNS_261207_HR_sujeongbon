@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps, csrf, result_badge, finding_thread %}
+{% block content %}
+<h1>검토 결과</h1>
+{{ steps(tr, 'results') }}
+<div class="summary">
+  <a href="#fail" class="sum r-fail"><b>{{ groups.FAIL|length }}</b> 공제 불가</a>
+  <a href="#review" class="sum r-review"><b>{{ groups.REVIEW|length }}</b> 확인 필요</a>
+  <a href="#pass" class="sum r-pass"><b>{{ groups.PASS|length }}</b> 공제 가능</a>
+</div>
+
+{% if est and est.by_id %}
+<div class="card estimate" id="estimate">
+  <div class="row between wrap">
+    <h2>공제 불가 항목의 세액 영향 <span class="muted small">(추정)</span></h2>
+    <form method="post" action="{{ url_for('employee.estimate_band') }}" class="row">
+      {{ csrf() }}
+      <label class="small">내 총급여 구간
+        <select name="salary_band" data-autosubmit>
+          <option value="">선택 안 함 (기본값 적용)</option>
+          {% for b in est.bands %}<option value="{{ b.key }}" {{ 'selected' if not est.band_default and est.band.key == b.key }}>{{ b.label }}</option>{% endfor %}
+        </select>
+      </label>
+      <noscript><button class="btn">적용</button></noscript>
+    </form>
+  </div>
+  <p class="est-total">공제 불가 항목이 모두 빠지면 세금이 <b>{{ '최대 ' if est.total_upper }}약 {{ won(est.total) }}</b> 늘어날 수 있습니다.</p>
+  <p class="muted small">
+    {% if est.band_default %}총급여 구간을 선택하지 않아 '{{ est.band.label }}'(세율 {{ (est.band.rate * 100)|round|int }}%)로 가정했습니다. 구간을 고르면 더 정확해집니다.
+    {% else %}'{{ est.band.label }}'(세율 {{ (est.band.rate * 100)|round|int }}%) 기준입니다.{% endif %}
+    지방소득세 포함 · {{ est.disclaimer }}
+  </p>
+</div>
+{% endif %}
+
+{% macro finding_card(f, interactive) %}
+<article class="card finding" id="f{{ f.id }}">
+  <div class="row between">
+    <h3>{{ result_badge(f.effective_result) }} {{ f.title }}</h3>
+    <span class="badge st">{{ C.FINDING_STATUS[f.status] }}</span>
+  </div>
+  <p>{{ f.reason }}</p>
+  {% set e = est.by_id.get(f.id) if est else none %}
+  {% if e %}
+  <p class="impact">
+    {% if e.kind == 'credit' %}이 항목이 빠지면 세액공제가 줄어 세금이 <b>{{ '최대 ' if e.upper_bound }}약 {{ won(e.tax) }}</b> 늘어납니다.
+    {% else %}이 항목이 빠지면 소득공제 {{ '최대 ' if e.upper_bound }}{{ won(e.deduction) }}이 줄어 세금이 <b>{{ '최대 ' if e.upper_bound }}약 {{ won(e.tax) }}</b> 늘어납니다.{% endif %}
+    <span class="muted small">(추정 · 대상 금액 {{ won(f.impact_amount) }}{% if e.note %} · {{ e.note }}{% endif %})</span>
+  </p>
+  {% elif f.impact_amount %}<p class="muted small">영향 금액(공제에서 빠지는 금액): {{ won(f.impact_amount) }}</p>{% endif %}
+  {% if f.legal_basis %}<p class="muted small">근거: {{ f.legal_basis }}</p>{% endif %}
+  {% if f.override_reason %}<p class="small">HR 메모: {{ f.override_reason }}</p>{% endif %}
+  {{ finding_thread(f) }}
+  {% if interactive and not tr.is_locked and f.needs_response %}
+  <form method="post" action="{{ url_for('employee.respond', fid=f.id) }}" class="respond">
+    {{ csrf() }}
+    {% if f.status == 'HR_REJECTED' %}
+      <div class="flash flash-error">
+        <b>HR 담당자가 이의 제기를 기각했습니다.</b>
+        {% if f.last_hr_reply %}<div class="msg">HR 답변: {{ f.last_hr_reply.message }}</div>{% endif %}
+      </div>
+      <p class="q">기각 결과를 확인하고 다시 선택해 주세요.</p>
+      <div class="row wrap">
+        <button class="btn primary" name="action" value="ACCEPT">공제 제외에 동의</button>
+      </div>
+      <details open><summary>재문의하기 ({{ f.inquiry_count + 1 }}번째 문의)</summary>
+        <textarea name="message" rows="3" maxlength="2000" placeholder="HR 답변에 대한 추가 설명이나 근거를 적어 주세요. (주민등록번호·병명 등 민감정보는 적지 마세요)"></textarea>
+        <p class="muted small">근거 서류가 있으면 '추가 증빙' 화면이나 'HR에 설명'과 함께 안내해 주세요.</p>
+        <button class="btn" name="action" value="REINQUIRE">재문의</button>
+      </details>
+    {% elif f.effective_result == 'FAIL' %}
+      <p class="q">이 항목을 어떻게 처리할까요?</p>
+      <div class="row wrap">
+        <button class="btn" name="action" value="ACCEPT">공제 제외에 동의</button>
+        <button class="btn" name="action" value="CORRECT">입력한 정보를 고치겠습니다</button>
+      </div>
+      <details><summary>이의가 있어요</summary>
+        <textarea name="message" rows="3" maxlength="2000" placeholder="HR 담당자에게 사유를 적어 주세요. (주민등록번호·병명 등 민감정보는 적지 마세요)"></textarea>
+        <button class="btn" name="action" value="DISPUTE">이의 제기</button>
+      </details>
+    {% else %}
+      <p class="q">필요한 정보를 입력하거나 HR 담당자에게 설명을 남겨 주세요.</p>
+      <div class="row wrap">
+        <button class="btn" name="action" value="CORRECT">정보 입력하러 가기</button>
+      </div>
+      <details><summary>HR에 설명 남기기</summary>
+        <textarea name="message" rows="3" maxlength="2000"></textarea>
+        <button class="btn" name="action" value="COMMENT">보내기</button>
+      </details>
+    {% endif %}
+  </form>
+  {% endif %}
+</article>
+{% endmacro %}
+
+{% set rejected = (groups.FAIL + groups.REVIEW)|selectattr('status', 'equalto', 'HR_REJECTED')|list %}
+{% if rejected %}
+<h2 id="rejected">HR 기각 · 다시 선택 필요 ({{ rejected|length }}건)</h2>
+{% for f in rejected %}{{ finding_card(f, true) }}{% endfor %}
+{% endif %}
+<h2 id="fail">공제 불가</h2>
+{% for f in groups.FAIL if f.status != 'HR_REJECTED' %}{{ finding_card(f, true) }}{% else %}<p class="muted">없습니다.</p>{% endfor %}
+<h2 id="review">확인 필요</h2>
+{% for f in groups.REVIEW if f.status != 'HR_REJECTED' %}{{ finding_card(f, true) }}{% else %}<p class="muted">없습니다.</p>{% endfor %}
+<h2 id="pass">공제 가능</h2>
+<details class="card"><summary>{{ groups.PASS|length }}건 보기</summary>
+  <ul class="plain">{% for f in groups.PASS %}<li>{{ result_badge('PASS') }} {{ f.reason }}</li>{% endfor %}</ul>
+</details>
+
+<div class="card">
+  <h2>제출</h2>
+  {% if tr.status in ('SUBMITTED', 'CONFIRMED') %}
+    <p>{{ tr.submitted_at|dt }}에 제출했습니다.</p>
+  {% elif nf or nd %}
+    <p>응답이 필요한 항목 <b>{{ nf }}</b>건{% if nd %}, 제출할 증빙 <b>{{ nd }}</b>건{% endif %}을 마치면 제출할 수 있습니다.</p>
+    {% if nd %}<a class="btn" href="{{ url_for('employee.docs') }}">증빙 제출하러 가기</a>{% endif %}
+    <button class="btn primary" disabled>제출 완료</button>
+  {% else %}
+    <form method="post" action="{{ url_for('employee.submit') }}">
+      {{ csrf() }}
+      <label class="check"><input type="checkbox" name="pledge" value="yes" required> 입력한 부양가족·소득 정보가 사실임을 확인합니다.</label>
+      <button class="btn primary">제출 완료</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

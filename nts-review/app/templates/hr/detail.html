@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, status_badge, result_badge, doc_badge, finding_thread, doc_thread %}
+{% block content %}
+<div class="row between">
+  <h1>{{ tr.user.name }} <span class="muted">({{ tr.user.emp_no }} · {{ tr.user.department or '' }})</span> · {{ tr.tax_year }}년</h1>
+  <div>{{ status_badge(tr.status) }}</div>
+</div>
+{% if is_self %}<p class="flash flash-warn">본인 연말정산 건은 조회만 할 수 있습니다. 다른 HR 담당자가 처리해야 합니다.</p>{% endif %}
+{% if tr.name_mismatch %}<p class="flash flash-warn">업로드한 간소화 자료의 근로자 성명이 사용자 이름과 다릅니다. 확인이 필요합니다.</p>{% endif %}
+
+<div class="card">
+  <div class="row wrap">
+    <span>제출: {{ tr.submitted_at|dt }}</span><span>확정: {{ tr.confirmed_at|dt }}</span>
+    <span>미응답 {{ nf }}건 · 증빙 대기 {{ nd }}건</span>
+    <span>마지막 검토: {{ tr.evaluated_at|dt }}</span>
+  </div>
+  {% if not is_self %}
+  <div class="row wrap">
+    {% if tr.status == 'SUBMITTED' %}
+    <form method="post" action="{{ url_for('hr.confirm', rid=tr.id) }}">{{ csrf() }}<button class="btn primary" data-confirm="검토를 확정하면 직원이 수정할 수 없습니다. 확정할까요?">검토 확정</button></form>
+    {% endif %}
+    {% if not tr.is_locked %}
+    <form method="post" action="{{ url_for('hr.rereview', rid=tr.id) }}">{{ csrf() }}<button class="btn">현재 규칙으로 다시 검토</button></form>
+    {% else %}
+    <form method="post" action="{{ url_for('hr.reopen', rid=tr.id) }}" class="row">{{ csrf() }}
+      <input name="reason" placeholder="다시 열기 사유" required><button class="btn">직원 수정 허용(다시 열기)</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<h2>부양가족</h2>
+<table class="card">
+  <thead><tr><th>성명</th><th>관계</th><th>생년월일</th><th>소득 구간</th><th>기본공제</th><th>자녀세액</th><th>장애인</th><th>타인 공제</th></tr></thead>
+  <tbody>
+  {% for d in tr.dependents %}
+  <tr><td>{{ d.name }}</td><td>{{ C.RELATIONS[d.relation] }}</td><td>{{ d.masked_id }}</td>
+    <td>{{ C.INCOME_SHORT.get(d.income_band, '미입력') if d.relation != 'SELF' else '-' }}</td>
+    <td>{{ '신청' if d.claim_basic or d.relation == 'SELF' else '-' }}</td><td>{{ '신청' if d.claim_child_credit else '-' }}</td>
+    <td>{{ ('예' ~ (' (확인 완료)' if d.disabled_verified_at else ' (미확인)')) if d.is_disabled else '-' }}</td>
+    <td>{{ '예' if d.claimed_by_other else '-' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>공제 항목</h2>
+<table class="card">
+  <thead><tr><th>대상자</th><th>항목</th><th class="num">금액</th><th>출처</th></tr></thead>
+  <tbody>{% for it in tr.items %}<tr><td>{{ it.dependent.name }}</td><td>{{ C.SUB_TYPES[it.sub_type][1] }}</td><td class="num">{{ won(it.amount) }}</td><td>{{ '간소화' if it.source == 'NTS_PDF' else '직접 추가' }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">없음</td></tr>{% endfor %}</tbody>
+</table>
+
+<h2>판정</h2>
+{% for res in ('FAIL', 'REVIEW', 'PASS') %}
+  {% for f in groups[res] %}
+  <article class="card finding {{ 'compact' if res == 'PASS' and not f.overridden_result }}" id="f{{ f.id }}">
+    <div class="row between">
+      <h3>{{ result_badge(f.effective_result) }} {{ f.title }} <span class="muted small">{{ f.rule_code }}</span>
+        {% if f.inquiry_count > 1 %}<span class="badge r-review">재문의 {{ f.inquiry_count - 1 }}회</span>{% endif %}</h3>
+      <span class="badge st">{{ C.FINDING_STATUS[f.status] }}</span>
+    </div>
+    <p>{{ f.reason }}</p>
+    {% if f.overridden_result %}<p class="small">엔진 판정 {{ C.RESULT_LABELS[f.result] }} → HR 변경 {{ C.RESULT_LABELS[f.overridden_result] }}: {{ f.override_reason }}</p>{% endif %}
+    {{ finding_thread(f) }}
+    {% if not is_self and tr.status != 'CONFIRMED' %}
+      {% if f.status == 'DISPUTED' %}
+      <form method="post" action="{{ url_for('hr.decide', fid=f.id) }}" class="respond">{{ csrf() }}
+        <textarea name="message" rows="2" placeholder="직원에게 보낼 답변" required></textarea>
+        <button class="btn primary" name="decision" value="ACCEPT">이의 수용(공제 인정)</button>
+        <button class="btn" name="decision" value="REJECT">기각</button>
+      </form>
+      {% endif %}
+      <details><summary>판정 변경</summary>
+        <form method="post" action="{{ url_for('hr.override', fid=f.id) }}" class="row wrap">{{ csrf() }}
+          <select name="result">{% for k, v in C.RESULT_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if f.effective_result == k }}>{{ v }}</option>{% endfor %}</select>
+          <input name="reason" placeholder="변경 사유(필수)" required size="40">
+          <button class="btn">변경</button>
+        </form>
+      </details>
+    {% endif %}
+  </article>
+  {% endfor %}
+{% endfor %}
+
+<h2>추가 증빙</h2>
+{% for r in tr.doc_requests %}
+<article class="card">
+  <div class="row between"><h3>{{ r.doc_name }}{% if r.sensitive %} <span class="badge r-review">민감 증빙</span>{% endif %}</h3>{{ doc_badge(r.status) }}</div>
+  {% if r.live_files %}<p class="small">{% for f in r.live_files %}<a href="{{ url_for('employee.file_view', file_id=f.id) }}" target="_blank" rel="noopener">파일 {{ loop.index }}</a> ({{ (f.size/1024)|round(1) }}KB){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {{ doc_thread(r) }}
+  {% if not is_self and r.status == 'SUBMITTED' %}
+  {% include "hr/_doc_review_form.html" %}
+  {% endif %}
+</article>
+{% else %}<p class="muted">요청된 증빙이 없습니다.</p>{% endfor %}
+
+<h2>업로드 이력</h2>
+<table class="card"><thead><tr><th>버전</th><th>일시</th><th>상태</th><th>파일</th><th>쪽수</th><th>항목</th><th>오류</th></tr></thead>
+<tbody>{% for j in tr.parse_jobs %}<tr><td>{{ j.version }}</td><td>{{ j.created_at|dt }}</td><td>{{ j.status }}</td><td>{{ j.file_count }}</td><td>{{ j.page_count }}</td><td>{{ j.item_count }}</td><td>{{ j.error_message or '' }}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">없음</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

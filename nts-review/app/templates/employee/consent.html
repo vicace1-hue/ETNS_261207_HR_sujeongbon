@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps, csrf %}
+{% block content %}
+<h1>개인정보 수집·이용 안내</h1>
+{{ steps(tr, 'consent') }}
+<div class="card">
+  <div class="grid2">
+    <div>
+      <h3>수집하는 정보</h3>
+      <ul>
+        <li>본인·부양가족 성명, 생년월일, 내·외국인 구분</li>
+        <li>가족 관계, 소득 <b>구간</b>(정확한 금액 아님), 장애인 해당 <b>여부</b>, 동거 여부</li>
+        <li>공제 항목별 <b>합계 금액</b> (보험료·의료비·교육비·신용카드·기부금 등)</li>
+        <li>직접 제출한 추가 증빙 파일 (암호화 보관)</li>
+      </ul>
+    </div>
+    <div>
+      <h3>수집·저장하지 않는 정보</h3>
+      <ul>
+        <li>주민등록번호 뒷자리 (생년월일만 계산 후 즉시 폐기)</li>
+        <li>업로드한 간소화 자료 PDF 원본과 PDF 비밀번호</li>
+        <li>병원·약국 이름, 진료과목, 질병 정보</li>
+        <li>장애 종류·등급 (증빙은 HR 확인 후 즉시 삭제)</li>
+        <li>기부처 이름(종교단체 등), 카드번호, 계좌번호</li>
+      </ul>
+    </div>
+  </div>
+  <h3>이용 목적 및 보관 기간</h3>
+  <p>연말정산 공제 요건 검토와 추가 증빙 요청에만 사용합니다. 추가 증빙 파일은 귀속연도 업무가 끝나면(기본 다음 해 6월 30일) 폐기하고, 검토 결과는 관련 법령에 따른 보존 기간 동안 보관합니다.</p>
+  {% if tr.consent_at %}
+    <p class="flash flash-info">{{ tr.consent_at|dt }}에 동의했습니다.</p>
+    <a class="btn primary" href="{{ url_for('employee.upload') }}">다음: 자료 업로드</a>
+  {% else %}
+  <form method="post">
+    {{ csrf() }}
+    <label class="check"><input type="checkbox" name="agree" value="yes" required> 위 내용을 확인했고 개인정보 수집·이용에 동의합니다.</label>
+    <button class="btn primary">동의하고 계속</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps, csrf %}
+{% block content %}
+<h1>부양가족 확인</h1>
+{{ steps(tr, 'family') }}
+{% set ro = tr.is_locked %}
+<form method="post" id="family-form">
+  {{ csrf() }}
+  <p class="muted">간소화 자료만으로는 알 수 없는 정보를 확인합니다. 소득은 정확한 금액 대신 <b>구간</b>만 고르면 됩니다.</p>
+  {% for d in tr.dependents %}
+  {% set p = 'd' ~ d.id ~ '_' %}
+  <fieldset class="card dep" {{ 'disabled' if ro }}>
+    <legend>{{ d.name }} <span class="muted">· {{ d.masked_id }}{% if d.from_pdf %} · 간소화 자료{% endif %}</span></legend>
+    <div class="grid3">
+      <label>관계
+        <select name="{{ p }}relation">
+          {% for code, label in C.RELATIONS.items() %}<option value="{{ code }}" {{ 'selected' if d.relation == code }}>{{ label }}</option>{% endfor %}
+        </select></label>
+      {% if not d.from_pdf or not d.birth_date %}
+      <label>생년월일<input type="date" name="{{ p }}birth" value="{{ d.birth_date or '' }}"></label>
+      {% endif %}
+      {% if d.relation != 'SELF' %}
+      <label>{{ tr.tax_year }}년 소득 구간
+        <select name="{{ p }}income">
+          <option value="">선택해 주세요</option>
+          {% for code, label in bands.items() %}<option value="{{ code }}" {{ 'selected' if d.income_band == code }}>{{ label }}</option>{% endfor %}
+        </select></label>
+      {% endif %}
+    </div>
+    <div class="row wrap checks">
+      {% if d.relation != 'SELF' %}
+      <label class="check"><input type="checkbox" name="{{ p }}basic" {{ 'checked' if d.claim_basic }}> 기본공제 신청</label>
+      <label class="check"><input type="checkbox" name="{{ p }}child" {{ 'checked' if d.claim_child_credit }}> 자녀세액공제 신청</label>
+      <label class="check"><input type="checkbox" name="{{ p }}other" {{ 'checked' if d.claimed_by_other }}> 다른 가족(배우자·형제 등)이 이미 공제받음</label>
+      <label class="check"><input type="checkbox" name="{{ p }}together" {{ 'checked' if d.lives_together }}> 함께 살고 있음</label>
+      {% endif %}
+      <label class="check"><input type="checkbox" name="{{ p }}disabled" {{ 'checked' if d.is_disabled }}> 장애인 해당</label>
+      {% if d.disabled_verified_at %}<span class="badge r-pass">장애인 증빙 확인 완료</span>{% endif %}
+    </div>
+    {% if d.items %}<p class="muted small">공제 항목: {% for it in d.items %}{{ C.SUB_TYPES[it.sub_type][1] }} {{ won(it.amount) }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  </fieldset>
+  {% if not d.from_pdf and not ro %}
+    <button class="btn small danger" form="del-{{ d.id }}" data-confirm="{{ d.name }}님을 목록에서 뺄까요?">{{ d.name }} 삭제</button>
+  {% endif %}
+  {% else %}
+  <div class="card"><p>간소화 자료에서 읽은 가족이 없습니다. 아래에서 직접 추가해 주세요.</p></div>
+  {% endfor %}
+
+  {% if not ro %}
+  <fieldset class="card">
+    <legend>간소화 자료에 없는 가족 추가</legend>
+    <div class="grid3">
+      <label>성명<input name="new_name" maxlength="50"></label>
+      <label>생년월일<input type="date" name="new_birth"></label>
+      <label>관계<select name="new_relation">
+        {% for code, label in C.RELATIONS.items() if code not in ('SELF','UNKNOWN') %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+      </select></label>
+    </div>
+    <p class="muted small">주민등록번호는 입력하지 않습니다.</p>
+  </fieldset>
+  {% endif %}
+
+  <fieldset class="card" {{ 'disabled' if ro }}>
+    <legend>추가 확인 질문</legend>
+    <p class="muted small">'예'라고 답한 항목은 필요한 증빙을 요청합니다.</p>
+    <table class="questions">
+      {% for key, label in questions %}
+      <tr><td>{{ label }}</td>
+        <td class="nowrap">
+          <label class="check"><input type="radio" name="q_{{ key }}" value="yes" {{ 'checked' if answers.get(key) }}> 예</label>
+          <label class="check"><input type="radio" name="q_{{ key }}" value="no" {{ 'checked' if not answers.get(key) }}> 아니요</label>
+        </td></tr>
+      {% endfor %}
+    </table>
+  </fieldset>
+  {% if not ro %}<button class="btn primary" data-busy="검토 중...">저장하고 자동 검토</button>{% endif %}
+</form>
+{% for d in tr.dependents if not d.from_pdf %}
+<form method="post" id="del-{{ d.id }}" action="{{ url_for('employee.delete_dependent', dep_id=d.id) }}">{{ csrf() }}</form>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps, csrf %}
+{% block content %}
+<h1>간소화 자료 업로드</h1>
+{{ steps(tr, 'upload') }}
+<div class="card">
+  {% if tr.is_locked %}
+    <p>제출이 끝나 자료를 다시 올릴 수 없습니다.</p>
+  {% else %}
+  <form method="post" enctype="multipart/form-data">
+    {{ csrf() }}
+    <label>간소화 자료 PDF (본인용·부양가족용 여러 개 선택 가능, 1개당 20MB 이하)
+      <input type="file" name="pdfs" accept="application/pdf,.pdf" multiple required></label>
+    <label>PDF 비밀번호 (설정한 경우만)
+      <input type="password" name="pdf_password" autocomplete="off"></label>
+    <p class="muted small">비밀번호는 파일을 여는 데 한 번만 쓰고 저장하지 않습니다. 원본 PDF도 읽은 뒤 바로 폐기합니다.</p>
+    <button class="btn primary" data-busy="읽는 중...">업로드하고 읽기</button>
+  </form>
+  {% endif %}
+</div>
+{% if job %}
+<div class="card">
+  <h2>최근 업로드 결과</h2>
+  <p>{{ job.created_at|dt }} · 파일 {{ job.file_count }}개 · {{ job.page_count }}쪽 · 공제 항목 {{ job.item_count }}건 ·
+    상태 <b>{{ {'OK':'정상','PARTIAL':'일부 실패','FAILED':'실패'}[job.status] }}</b></p>
+  {% if job.error_message %}<p class="flash flash-error">{{ job.error_message }}</p>{% endif %}
+  <a class="btn" href="{{ url_for('employee.items') }}">읽은 항목 보기 / 직접 추가</a>
+  <a class="btn primary" href="{{ url_for('employee.family') }}">다음: 부양가족 확인</a>
+</div>
+{% endif %}
+{% endblock %}

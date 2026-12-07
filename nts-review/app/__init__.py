@@ -1,0 +1,166 @@
+import logging
+import os
+from datetime import date
+
+import click
+from dotenv import load_dotenv
+from flask import Flask, redirect, render_template, request, url_for
+from flask_login import current_user
+from sqlalchemy import event, text
+from sqlalchemy.engine import Engine
+
+from . import constants
+from .config import Config, load_keys
+from .extensions import csrf, db, login_manager
+from .security import install_log_filter
+
+
+@event.listens_for(Engine, "connect")
+def _sqlite_pragmas(dbapi_conn, _record):
+    if dbapi_conn.__class__.__module__.startswith("sqlite3"):
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA foreign_keys=ON")
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA busy_timeout=5000")
+        cur.close()
+
+
+AUDIT_TRIGGERS = [
+    """CREATE TRIGGER IF NOT EXISTS audit_logs_no_update BEFORE UPDATE ON audit_logs
+       BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END;""",
+    """CREATE TRIGGER IF NOT EXISTS audit_logs_no_delete BEFORE DELETE ON audit_logs
+       BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END;""",
+]
+
+
+def init_db():
+    db.create_all()
+    for ddl in AUDIT_TRIGGERS:
+        db.session.execute(text(ddl))
+    db.session.commit()
+    migrate_legacy_rejections()
+
+
+def migrate_legacy_rejections():
+    """기능 추가 전에는 HR이 이의를 기각하면 곧바로 '공제 제외 동의(ACCEPTED)'로 처리했다.
+    마지막 응답이 HR 기각인 항목을 'HR 기각 · 다시 선택 필요'로 돌려 직원이 다시 고를 수 있게 한다."""
+    from .models import Finding
+
+    changed = 0
+    for f in Finding.query.filter_by(status="ACCEPTED").all():
+        if not f.responses or f.responses[-1].response_type != "HR_REJECT":
+            continue
+        tr = f.tax_return
+        if tr.status == "CONFIRMED":
+            continue   # 확정된 건은 건드리지 않는다
+        f.status = "HR_REJECTED"
+        if tr.status == "SUBMITTED":
+            tr.status = "WAITING_RESPONSE"
+            tr.submitted_at = None
+        changed += 1
+    if changed:
+        db.session.commit()
+        logging.getLogger(__name__).info("기각 항목 %d건을 '다시 선택 필요' 상태로 전환했습니다.", changed)
+
+
+def create_app(test_config=None):
+    load_dotenv()
+    app = Flask(__name__, instance_relative_config=True)
+    app.config.from_object(Config)
+    os.makedirs(app.instance_path, exist_ok=True)
+    app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///" + os.path.join(app.instance_path, "app.db")
+    app.config["UPLOAD_DIR"] = os.path.join(app.instance_path, "uploads")
+    if test_config:
+        app.config.update(test_config)
+    load_keys(app)
+    os.makedirs(app.config["UPLOAD_DIR"], exist_ok=True)
+
+    logging.basicConfig(level=logging.INFO)
+    install_log_filter()
+
+    db.init_app(app)
+    csrf.init_app(app)
+    login_manager.init_app(app)
+    login_manager.login_view = "auth.login"
+    login_manager.login_message = "로그인이 필요합니다."
+    login_manager.session_protection = "strong"
+
+    from .models import User
+
+    @login_manager.user_loader
+    def load_user(user_id):
+        user = db.session.get(User, int(user_id))
+        return user if user and user.active else None
+
+    from .admin.routes import bp as admin_bp
+    from .auth.routes import bp as auth_bp
+    from .employee.routes import bp as employee_bp
+    from .hr.routes import bp as hr_bp
+
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(employee_bp)
+    app.register_blueprint(hr_bp)
+    app.register_blueprint(admin_bp)
+
+    @app.route("/")
+    def index():
+        if not current_user.is_authenticated:
+            return redirect(url_for("auth.login"))
+        if current_user.has_role("HR") and not current_user.has_role("EMPLOYEE"):
+            return redirect(url_for("hr.dashboard"))
+        if current_user.has_role("ADMIN") and not current_user.has_role("EMPLOYEE", "HR"):
+            return redirect(url_for("admin.years"))
+        return redirect(url_for("employee.home"))
+
+    @app.before_request
+    def force_password_change():
+        if (current_user.is_authenticated and current_user.must_change_pw
+                and not app.config["PASSWORDLESS_LOGIN"]
+                and request.endpoint not in ("auth.change_password", "auth.logout", "static")):
+            return redirect(url_for("auth.change_password"))
+
+    @app.after_request
+    def security_headers(resp):
+        resp.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+            "frame-ancestors 'none'; form-action 'self'; base-uri 'self'"
+        )
+        resp.headers["X-Frame-Options"] = "DENY"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["Referrer-Policy"] = "same-origin"
+        if current_user.is_authenticated:
+            resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    # 가져온(import) 매크로에서도 쓸 수 있도록 전역으로 등록
+    app.jinja_env.globals.update(C=constants, won=constants.won)
+
+    @app.template_filter("dt")
+    def fmt_dt(value):
+        return value.strftime("%Y-%m-%d %H:%M") if value else "-"
+
+    for code, msg in ((403, "접근 권한이 없습니다."), (404, "페이지를 찾을 수 없습니다."),
+                      (413, "파일이 너무 큽니다."), (400, "잘못된 요청입니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.")):
+        app.register_error_handler(code, lambda e, c=code, m=msg: (render_template("error.html", code=c, message=m), c))
+
+    register_cli(app)
+    with app.app_context():
+        init_db()
+    return app
+
+
+def register_cli(app):
+    @app.cli.command("seed")
+    @click.option("--demo", is_flag=True, help="데모 사용자도 함께 생성")
+    def seed_cmd(demo):
+        """2026년 귀속 규칙(예시)과 관리자 계정을 생성한다."""
+        from .seeds import seed_all
+        seed_all(demo=demo)
+        click.echo("시드 데이터 생성 완료")
+
+    @app.cli.command("purge-files")
+    def purge_cmd():
+        """보관 기간이 지난 증빙 파일을 폐기한다."""
+        from .services.files import purge_expired
+        n = purge_expired()
+        click.echo(f"폐기한 파일: {n}건")

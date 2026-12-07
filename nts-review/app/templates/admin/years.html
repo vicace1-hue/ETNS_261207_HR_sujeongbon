@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block content %}
+<h1>귀속연도 관리</h1>
+<div class="card">
+  <form method="post" class="row">
+    {{ csrf() }}
+    <label>새 귀속연도<input name="year" type="number" min="2020" max="2100" required></label>
+    <button class="btn primary">만들기 (직전 연도 규칙 복사)</button>
+  </form>
+</div>
+{% for ty in years %}
+<div class="card">
+  <div class="row between">
+    <h2>{{ ty.year }}년 귀속 <span class="badge">{{ {'DRAFT':'준비','OPEN':'진행 중','CLOSED':'종료'}[ty.status] }}</span>
+      {% if ty.rules_locked %}<span class="badge r-review">규칙 잠금</span>{% endif %}</h2>
+    <a class="btn" href="{{ url_for('admin.rules', year=ty.year) }}">규칙 {{ ty.rules|length }}건 관리</a>
+  </div>
+  <form method="post" action="{{ url_for('admin.year_update', year=ty.year) }}" class="row wrap">
+    {{ csrf() }}
+    <label>상태<select name="status">{% for k, v in {'DRAFT':'준비','OPEN':'진행 중','CLOSED':'종료'}.items() %}<option value="{{ k }}" {{ 'selected' if ty.status == k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>제출 시작<input type="date" name="open_date" value="{{ ty.open_date or '' }}"></label>
+    <label>제출 마감<input type="date" name="due_date" value="{{ ty.due_date or '' }}"></label>
+    <label>증빙 파일 폐기일<input type="date" name="file_retention_until" value="{{ ty.file_retention_until or '' }}"></label>
+    <button class="btn" name="action" value="save">저장</button>
+  </form>
+  <form method="post" action="{{ url_for('admin.year_update', year=ty.year) }}" class="row">
+    {{ csrf() }}
+    {% if ty.rules_locked %}
+      <input name="reason" placeholder="잠금 해제 사유(필수)" required size="30"><button class="btn" name="action" value="unlock">규칙 잠금 해제</button>
+    {% else %}
+      <button class="btn" name="action" value="lock" data-confirm="연말정산 기간 중 규칙 변경을 막습니다. 잠글까요?">규칙 잠금</button>
+    {% endif %}
+  </form>
+</div>
+{% endfor %}
+{% endblock %}

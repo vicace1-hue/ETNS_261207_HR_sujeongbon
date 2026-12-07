@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row between">
+  <h1>HR 대시보드 · {{ year or '-' }}년 귀속</h1>
+  <form method="get" class="row">
+    <select name="year" data-autosubmit>{% for y in years %}<option value="{{ y.year }}" {{ 'selected' if y.year == year }}>{{ y.year }}년</option>{% endfor %}</select>
+  </form>
+</div>
+<div class="tiles">
+  <a class="tile" href="{{ url_for('hr.returns', year=year) }}"><span>전체 대상자</span><b>{{ total }}</b></a>
+  {% for code, label in C.RETURN_STATUS.items() %}
+  <a class="tile" href="{{ url_for('hr.returns', year=year, status=code) }}"><span>{{ label }}</span><b>{{ counts[code] }}</b></a>
+  {% endfor %}
+</div>
+<h2>처리할 일</h2>
+<div class="tiles">
+  <a class="tile warn" href="{{ url_for('hr.disputes', year=year) }}"><span>이의 제기·의견</span><b>{{ disputes }}</b></a>
+  <a class="tile warn" href="{{ url_for('hr.docs', year=year) }}"><span>증빙 확인 대기</span><b>{{ docs }}</b></a>
+  <div class="tile"><span>업로드 파싱 이상</span><b>{{ parse_issues }}</b></div>
+  <div class="tile"><span>자료 성명 불일치</span><b>{{ mismatch }}</b></div>
+</div>
+<div class="row">
+  <a class="btn" href="{{ url_for('hr.export', year=year) }}">검토 결과 내려받기 (CSV)</a>
+</div>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps, csrf %}
+{% block content %}
+<h1>공제 항목</h1>
+{{ steps(tr, 'upload') }}
+<div class="card">
+  <table>
+    <thead><tr><th>대상자</th><th>항목</th><th class="num">금액</th><th>출처</th><th></th></tr></thead>
+    <tbody>
+    {% for it in tr.items %}
+      <tr>
+        <td>{{ it.dependent.name }} <span class="muted">({{ C.RELATIONS[it.dependent.relation] }})</span></td>
+        <td>{{ C.CATEGORIES[it.category] }} · {{ C.SUB_TYPES[it.sub_type][1] }}</td>
+        <td class="num">{{ won(it.amount) }}</td>
+        <td>{{ '간소화 자료' if it.source == 'NTS_PDF' else '직접 추가' }}</td>
+        <td>{% if it.source == 'MANUAL' and not tr.is_locked %}
+          <form method="post" action="{{ url_for('employee.delete_item', item_id=it.id) }}">{{ csrf() }}<button class="btn small danger" data-confirm="이 항목을 삭제할까요?">삭제</button></form>
+        {% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">항목이 없습니다.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if not tr.is_locked and tr.dependents %}
+<div class="card">
+  <h2>간소화 자료에 없는 항목 직접 추가</h2>
+  <p class="muted small">직접 추가한 항목은 증빙(영수증 등) 제출이 필요합니다. 병원·기부처 이름 같은 세부 내용은 입력하지 않습니다.</p>
+  <form method="post" class="row wrap">
+    {{ csrf() }}
+    <label>대상자<select name="dependent_id" required>
+      {% for d in tr.dependents %}<option value="{{ d.id }}">{{ d.name }} ({{ C.RELATIONS[d.relation] }})</option>{% endfor %}
+    </select></label>
+    <label>항목<select name="sub_type" required>
+      {% for code, (cat, label) in C.SUB_TYPES.items() %}<option value="{{ code }}">{{ C.CATEGORIES[cat] }} · {{ label }}</option>{% endfor %}
+    </select></label>
+    <label>금액(원)<input name="amount" inputmode="numeric" pattern="[0-9,]+" required></label>
+    <button class="btn primary">추가</button>
+  </form>
+</div>
+{% endif %}
+<a class="btn primary" href="{{ url_for('employee.family') }}">다음: 부양가족 확인</a>
+{% endblock %}

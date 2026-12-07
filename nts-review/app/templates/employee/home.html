@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps, status_badge, csrf %}
+{% block content %}
+<h1>내 연말정산</h1>
+{% if not tr %}
+  <div class="card"><p>현재 진행 중인 연말정산이 없습니다.</p></div>
+{% else %}
+  <div class="card">
+    <div class="row between">
+      <div>
+        <h2>{{ tr.tax_year }}년 귀속 {{ status_badge(tr.status) }}</h2>
+        {% if ty.due_date %}<p class="muted">제출 마감: {{ ty.due_date }}</p>{% endif %}
+      </div>
+    </div>
+    {{ steps(tr, '') }}
+    <div class="next">
+      {% if not tr.consent_at %}
+        <p>먼저 개인정보 수집·이용 안내를 확인해 주세요.</p>
+        <a class="btn primary" href="{{ url_for('employee.consent') }}">시작하기</a>
+      {% elif tr.parse_version == 0 %}
+        <p>홈택스에서 내려받은 간소화 자료 PDF를 올려 주세요.</p>
+        <a class="btn primary" href="{{ url_for('employee.upload') }}">자료 업로드</a>
+      {% elif not tr.family_confirmed_at %}
+        <p>부양가족 정보를 확인하면 자동 검토가 시작됩니다.</p>
+        <a class="btn primary" href="{{ url_for('employee.family') }}">부양가족 확인</a>
+      {% elif tr.status == 'WAITING_RESPONSE' %}
+        <p>응답이 필요한 검토 항목 <b>{{ nf }}</b>건, 제출할 증빙 <b>{{ nd }}</b>건이 있습니다.</p>
+        <a class="btn primary" href="{{ url_for('employee.results') }}">검토 결과 보기</a>
+        {% if nd %}<a class="btn" href="{{ url_for('employee.docs') }}">증빙 제출</a>{% endif %}
+      {% elif tr.status == 'READY' %}
+        <p>모든 확인을 마쳤습니다. 검토 결과 화면에서 제출해 주세요.</p>
+        <a class="btn primary" href="{{ url_for('employee.results') }}">제출하러 가기</a>
+      {% elif tr.status == 'SUBMITTED' %}
+        <p>{{ tr.submitted_at|dt }}에 제출했습니다. HR 담당자가 검토 중입니다.</p>
+        <a class="btn" href="{{ url_for('employee.results') }}">제출 내용 보기</a>
+      {% elif tr.status == 'CONFIRMED' %}
+        <p>{{ tr.confirmed_at|dt }}에 검토가 확정되었습니다.</p>
+        <a class="btn" href="{{ url_for('employee.results') }}">결과 보기</a>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+
+{% if notes %}
+<div class="card">
+  <div class="row between"><h2>알림</h2>
+    <form method="post" action="{{ url_for('employee.read_notifications') }}">{{ csrf() }}<button class="btn small">모두 읽음</button></form>
+  </div>
+  <ul class="plain">
+    {% for n in notes %}<li>{{ n.created_at|dt }} · {% if n.link %}<a href="{{ n.link }}">{{ n.message }}</a>{% else %}{{ n.message }}{% endif %}</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row between">
+  <h1>{{ ty.year }}년 귀속 공제 규칙</h1>
+  {% if not ty.rules_locked %}<a class="btn primary" href="{{ url_for('admin.rule_edit', year=ty.year) }}">규칙 추가</a>{% endif %}
+</div>
+<p class="flash flash-warn">초기 규칙 값은 개발용 예시입니다. 운영 전에 해당 연도 소득세법·국세청 연말정산 신고안내와 대조해 확정하세요.{% if ty.rules_locked %} (현재 잠금 상태 — 수정 불가){% endif %}</p>
+<table class="card">
+  <thead><tr><th>코드</th><th>분류</th><th>유형</th><th>제목</th><th>파라미터</th><th>사용</th><th></th></tr></thead>
+  <tbody>
+  {% for r in ty.rules %}
+  <tr class="{{ 'muted' if not r.is_active }}">
+    <td class="nowrap">{{ r.code }}</td><td>{{ r.category }}</td><td>{{ r.rule_type }}</td><td>{{ r.title }}</td>
+    <td><code class="small">{{ r.params_json }}</code></td><td>{{ '사용' if r.is_active else '중지' }}</td>
+    <td><a href="{{ url_for('admin.rule_edit', year=ty.year, rule_id=r.id) }}">{{ '보기' if ty.rules_locked else '수정' }}</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

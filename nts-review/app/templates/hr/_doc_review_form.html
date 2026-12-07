@@ -1,0 +1,8 @@
+<form method="post" action="{{ url_for('hr.doc_review', doc_id=r.id) }}" class="row wrap">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+  <button class="btn primary" name="decision" value="APPROVE"
+    {% if r.sensitive %}data-confirm="승인하면 확인 기록만 남기고 파일을 즉시 삭제합니다. 계속할까요?"{% endif %}>승인{{ ' 후 파일 삭제' if r.sensitive }}</button>
+  <input name="reason" placeholder="반려 사유" size="30">
+  <button class="btn" name="decision" value="REJECT">반려</button>
+</form>

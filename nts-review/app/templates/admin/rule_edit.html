@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block content %}
+<h1>{{ ty.year }}년 규칙 {{ '수정' if rule else '추가' }}</h1>
+<form method="post" class="card">
+  {{ csrf() }}
+  <fieldset {{ 'disabled' if ty.rules_locked }}>
+  <div class="grid2">
+    <label>코드<input name="code" value="{{ form.code or '' }}" required {{ 'readonly' if rule }}></label>
+    <label>제목<input name="title" value="{{ form.title or '' }}" required></label>
+    <label>유형<select name="rule_type">{% for t in types %}<option {{ 'selected' if form.rule_type == t }}>{{ t }}</option>{% endfor %}</select></label>
+    <label>분류<select name="category">{% for c in cats %}<option {{ 'selected' if form.category == c }}>{{ c }}</option>{% endfor %}</select></label>
+  </div>
+  <label>파라미터 (JSON)<textarea name="params_json" rows="8" class="mono">{{ form.params_json or '{}' }}</textarea></label>
+  <label>직원 안내 문구 <span class="muted small">사용 가능: {name} {relation} {age} {year} {min_age} {max_age} {or_min_age} {income_limit} {wage_only_limit} {amount}</span>
+    <textarea name="message_template" rows="3">{{ form.message_template or '' }}</textarea></label>
+  <label>근거 법령 / 안내<input name="legal_basis" value="{{ form.legal_basis or '' }}"></label>
+  <label class="check"><input type="checkbox" name="is_active" {{ 'checked' if form.is_active }}> 사용</label>
+  <label>변경 사유 (필수)<input name="reason" required></label>
+  <button class="btn primary">저장</button>
+  </fieldset>
+  <a class="btn" href="{{ url_for('admin.rules', year=ty.year) }}">목록</a>
+</form>
+<details class="card"><summary>파라미터 작성 예시</summary>
+<pre class="small">AGE_LIMIT        {"applies_to": "BASIC", "relations": ["LINEAL_ASCENDANT"], "min_age": 60, "disabled_exempt": true}
+                 applies_to: BASIC(기본공제) / CHILD_CREDIT(자녀세액공제) / SENIOR(경로우대 안내)
+INCOME_LIMIT     {"income_limit": 1000000, "wage_only_limit": 5000000}
+AMOUNT_TABLE     {"table": "child_credit", "by_count": {"1": 250000, "2": 550000}, "extra_per_child": 400000}
+                 {"table": "basic", "per_person": 1500000}
+ELIGIBLE_RELATION {"category": "EDUCATION", "excluded_relations": ["LINEAL_ASCENDANT"], "except_sub_types": ["EDU_DISABLED"],
+                  "allowed_relations": [...], "sub_types": [...], "requires": "none|income|basic", "fail_if_claimed_by_other": true}
+EXCLUSIVE        {"type": "claimed_by_other"}
+REQUIRE_DOC      {"trigger": "answer", "key": "extra_education", "doc_type": "EDU_CERT", "doc_name": "교육비 납입증명서"}
+                 trigger: answer / dependent_flag(flag) / manual_item / item_sub_type(sub_types), "sensitive": true 이면 확인 후 파일 삭제
+TAX_ESTIMATE     {"salary_bands": [{"key": "S2", "label": "...", "rate": 0.15}], "default_band": "S2", "local_tax_rate": 0.1,
+                  "methods": {"INSURANCE": {"kind": "credit|deduction", "ratio": 0.12, "cap": 1000000, "upper_bound": false, "note": ""}},
+                  "sub_types": {...}}  — 직원 화면의 '세액 영향(추정)' 안내에만 쓰이며 판정에는 영향 없음</pre>
+</details>
+{% if rule and rule.histories %}
+<div class="card">
+  <h2>변경 이력</h2>
+  <table><thead><tr><th>일시</th><th>변경자</th><th>사유</th><th>변경 후</th></tr></thead>
+  <tbody>{% for h in rule.histories %}<tr><td class="nowrap">{{ h.changed_at|dt }}</td><td>{{ h.changer.name if h.changer else '' }}</td><td>{{ h.reason }}</td><td><code class="small">{{ h.after_json }}</code></td></tr>{% endfor %}</tbody></table>
+</div>
+{% endif %}
+{% endblock %}

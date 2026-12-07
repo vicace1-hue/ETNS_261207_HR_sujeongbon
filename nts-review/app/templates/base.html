@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}연말정산 자동 검토{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="{{ url_for('index') }}">연말정산 자동 검토</a>
+  {% if current_user.is_authenticated and (config.PASSWORDLESS_LOGIN or not current_user.must_change_pw) %}
+  <nav>
+    {% if current_user.has_role('EMPLOYEE') %}<a href="{{ url_for('employee.home') }}">내 연말정산</a>{% endif %}
+    {% if current_user.has_role('HR') %}
+      <a href="{{ url_for('hr.dashboard') }}">HR 대시보드</a>
+      <a href="{{ url_for('hr.returns') }}">대상자</a>
+      <a href="{{ url_for('hr.disputes') }}">이의 제기</a>
+      <a href="{{ url_for('hr.docs') }}">증빙 확인</a>
+    {% endif %}
+    {% if current_user.has_role('ADMIN') %}
+      <a href="{{ url_for('admin.years') }}">귀속연도·규칙</a>
+      <a href="{{ url_for('admin.users') }}">사용자</a>
+      <a href="{{ url_for('admin.audit') }}">감사 로그</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+  {% if current_user.is_authenticated %}
+  <div class="who">
+    <span>{{ current_user.name }} ({{ current_user.emp_no }})</span>
+    {% if config.PASSWORDLESS_LOGIN %}<span class="badge r-review">테스트 모드</span>
+    {% else %}<a href="{{ url_for('auth.change_password') }}">비밀번호 변경</a>{% endif %}
+    <form method="post" action="{{ url_for('auth.logout') }}" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="link">로그아웃</button>
+    </form>
+  </div>
+  {% endif %}
+</header>
+<main class="container">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}<div class="flash flash-{{ cat }}" role="status">{{ msg }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="foot">자동 판정은 참고용이며 최종 공제 여부는 HR 담당자가 확정합니다. · 원본 PDF와 주민등록번호는 저장하지 않습니다.</footer>
+</body>
+</html>

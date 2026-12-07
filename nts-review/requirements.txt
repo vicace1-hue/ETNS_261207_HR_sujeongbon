@@ -1,0 +1,11 @@
+Flask>=3.1
+Flask-SQLAlchemy>=3.1
+Flask-Login>=0.6
+Flask-WTF>=1.2
+pdfplumber>=0.11
+pikepdf>=9.0
+cryptography>=42
+python-dotenv>=1.0
+waitress>=3.0
+reportlab>=4.0   # 샘플 PDF 생성(tools/make_sample_pdf.py)과 테스트용
+pytest>=8.0

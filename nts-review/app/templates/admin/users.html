@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block content %}
+<h1>사용자 관리</h1>
+{% if created %}
+<div class="card flash-warn">
+  <h2>새로 등록한 사용자 임시 비밀번호 (지금 한 번만 표시)</h2>
+  <table><thead><tr><th>사번</th><th>이름</th><th>임시 비밀번호</th></tr></thead>
+  <tbody>{% for e, n, p in created %}<tr><td>{{ e }}</td><td>{{ n }}</td><td><code>{{ p }}</code></td></tr>{% endfor %}</tbody></table>
+  <p class="small">첫 로그인 때 비밀번호를 바꾸도록 되어 있습니다.</p>
+</div>
+{% endif %}
+<div class="grid2">
+  <form method="post" class="card">
+    {{ csrf() }}
+    <h2>한 명 등록</h2>
+    <label>사번<input name="emp_no" required></label>
+    <label>이름<input name="name" required></label>
+    <label>부서<input name="department"></label>
+    <label>이메일(알림용)<input name="email" type="email"></label>
+    <label>역할<select name="roles"><option value="EMPLOYEE">직원</option><option value="EMPLOYEE,HR">직원 + HR</option><option value="ADMIN">관리자</option></select></label>
+    <button class="btn primary">등록</button>
+  </form>
+  <form method="post" enctype="multipart/form-data" class="card">
+    {{ csrf() }}
+    <h2>CSV 일괄 등록</h2>
+    <p class="small muted">열: 사번, 이름, 부서, 이메일, 역할(EMPLOYEE/HR/ADMIN, 여러 개는 ;로 구분). 주민등록번호는 받지 않습니다.</p>
+    <input type="file" name="csv" accept=".csv" required>
+    <button class="btn primary">업로드</button>
+  </form>
+</div>
+<form method="get" class="row"><input name="q" value="{{ q }}" placeholder="이름·사번"><button class="btn">검색</button></form>
+<table class="card">
+  <thead><tr><th>사번</th><th>이름</th><th>부서</th><th>역할</th><th>상태</th><th>작업</th></tr></thead>
+  <tbody>
+  {% for u in users %}
+  <tr class="{{ 'muted' if not u.active }}">
+    <td>{{ u.emp_no }}</td><td>{{ u.name }}</td><td>{{ u.department or '' }}</td>
+    <td>
+      <form method="post" action="{{ url_for('admin.user_action', uid=u.id) }}" class="row">{{ csrf() }}
+        {% for code, label in roles.items() %}<label class="check small"><input type="checkbox" name="roles" value="{{ code }}" {{ 'checked' if code in u.role_set }}>{{ label }}</label>{% endfor %}
+        <button class="btn small" name="action" value="roles">저장</button>
+      </form>
+    </td>
+    <td>{{ '사용' if u.active else '중지' }}{% if u.locked_until and u.locked_until > now %} · <b>잠김</b>{% endif %}{% if u.must_change_pw %} · 비번 변경 대기{% endif %}</td>
+    <td class="nowrap">
+      <form method="post" action="{{ url_for('admin.user_action', uid=u.id) }}" class="inline">{{ csrf() }}
+        {% if u.locked_until and u.locked_until > now %}<button class="btn small" name="action" value="unlock">잠금 해제</button>{% endif %}
+        <button class="btn small" name="action" value="reset" data-confirm="임시 비밀번호를 새로 만들까요?">비번 초기화</button>
+        <button class="btn small" name="action" value="toggle">{{ '중지' if u.active else '사용' }}</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

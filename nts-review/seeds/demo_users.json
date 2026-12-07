@@ -1,0 +1,6 @@
+[
+  {"emp_no": "admin", "name": "시스템관리자", "password": "Admin!2026demo", "roles": ["ADMIN"], "department": "IT"},
+  {"emp_no": "hr01", "name": "박인사", "password": "Hr!2026demo01", "roles": ["HR", "EMPLOYEE"], "department": "인사팀"},
+  {"emp_no": "E1001", "name": "홍길동", "password": "Emp!2026demo1", "roles": ["EMPLOYEE"], "department": "영업팀"},
+  {"emp_no": "E1002", "name": "김영희", "password": "Emp!2026demo2", "roles": ["EMPLOYEE"], "department": "개발팀"}
+]

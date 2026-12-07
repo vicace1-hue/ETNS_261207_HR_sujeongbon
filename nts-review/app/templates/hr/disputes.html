@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, result_badge, finding_thread %}
+{% block content %}
+<h1>이의 제기·의견 대기열 · {{ year }}년</h1>
+{% for f in items %}
+<article class="card finding">
+  <div class="row between">
+    <h3>{{ result_badge(f.effective_result) }} {{ f.title }}
+      {% if f.inquiry_count > 1 %}<span class="badge r-review">재문의 {{ f.inquiry_count - 1 }}회</span>{% endif %}</h3>
+    <a href="{{ url_for('hr.detail', rid=f.tax_return_id) }}#f{{ f.id }}">{{ f.tax_return.user.name }} ({{ f.tax_return.user.emp_no }})</a>
+  </div>
+  <p>{{ f.reason }}</p>
+  {{ finding_thread(f) }}
+  {% if f.tax_return.user_id != current_user.id %}
+  <form method="post" action="{{ url_for('hr.decide', fid=f.id) }}" class="respond">{{ csrf() }}
+    <input type="hidden" name="next" value="{{ url_for('hr.disputes', year=year) }}">
+    <textarea name="message" rows="2" placeholder="직원에게 보낼 답변" required></textarea>
+    <button class="btn primary" name="decision" value="ACCEPT">수용(공제 인정)</button>
+    <button class="btn" name="decision" value="REJECT">기각</button>
+  </form>
+  {% else %}<p class="muted small">본인 건은 다른 HR 담당자가 처리합니다.</p>{% endif %}
+</article>
+{% else %}<div class="card"><p>대기 중인 이의 제기가 없습니다.</p></div>{% endfor %}
+{% endblock %}

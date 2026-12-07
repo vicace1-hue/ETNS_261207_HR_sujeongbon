@@ -1,0 +1,56 @@
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro result_badge(result) -%}
+<span class="badge r-{{ result|lower }}"><span aria-hidden="true">{{ C.RESULT_ICONS[result] }}</span> {{ C.RESULT_LABELS[result] }}</span>
+{%- endmacro %}
+
+{% macro status_badge(status) -%}
+<span class="badge s-{{ status|lower }}">{{ C.RETURN_STATUS.get(status, status) }}</span>
+{%- endmacro %}
+
+{% macro doc_badge(status) -%}
+<span class="badge d-{{ status|lower }}">{{ C.DOC_STATUS.get(status, status) }}</span>
+{%- endmacro %}
+
+{% macro steps(tr, active) %}
+{% set items = [
+  ('consent', '동의', tr and tr.consent_at),
+  ('upload', '자료 업로드', tr and tr.parse_version > 0),
+  ('family', '부양가족 확인', tr and tr.family_confirmed_at),
+  ('results', '검토 결과 응답', tr and tr.status in ('READY','SUBMITTED','CONFIRMED')),
+  ('docs', '추가 증빙', tr and tr.status in ('READY','SUBMITTED','CONFIRMED')),
+  ('submit', '제출', tr and tr.status in ('SUBMITTED','CONFIRMED')),
+] %}
+<ol class="steps">
+  {% for key, label, done in items %}
+  <li class="{{ 'done' if done }} {{ 'active' if key == active }}">
+    {% if key in ('consent','upload','family','results','docs') %}<a href="{{ url_for('employee.' ~ key) }}">{{ loop.index }}. {{ label }}</a>
+    {% else %}<span>{{ loop.index }}. {{ label }}</span>{% endif %}
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}
+
+{% macro doc_thread(r) %}
+{% if r.messages %}
+<ul class="thread">
+  {% for m in r.messages %}
+  <li><b>{{ '직원' if m.author_role == 'EMPLOYEE' else 'HR' }}</b> · {{ m.created_at|dt }} ·
+    {{ {'HR_REJECT':'반려','HR_APPROVE':'승인','REINQUIRE':'재문의','ACCEPT_EXCLUSION':'공제 제외 동의','RESUBMIT':'재제출'}.get(m.kind, m.kind) }}
+    {% if m.message %}<div class="msg">{{ m.message }}</div>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
+
+{% macro finding_thread(f) %}
+{% if f.responses %}
+<ul class="thread">
+  {% for r in f.responses %}
+  <li><b>{{ '직원' if r.author_role == 'EMPLOYEE' else 'HR' }}</b> · {{ r.created_at|dt }} ·
+    {{ {'ACCEPT':'공제 제외 동의','CORRECT':'정보 수정','DISPUTE':'이의 제기','COMMENT':'의견','REINQUIRE':'재문의','HR_ACCEPT':'이의 수용','HR_REJECT':'이의 기각','HR_OVERRIDE':'판정 변경'}.get(r.response_type, r.response_type) }}
+    {% if r.message %}<div class="msg">{{ r.message }}</div>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}

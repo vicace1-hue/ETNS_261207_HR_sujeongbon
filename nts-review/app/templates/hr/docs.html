@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_macros.html" import doc_thread %}
+{% block content %}
+<h1>증빙 확인 대기열 · {{ year }}년</h1>
+{% set next_url = url_for('hr.docs', year=year) %}
+{% for r in items %}
+<article class="card">
+  <div class="row between">
+    <h3>{{ r.doc_name }}{% if r.sensitive %} <span class="badge r-review">민감 증빙</span>{% endif %}</h3>
+    <a href="{{ url_for('hr.detail', rid=r.tax_return_id) }}">{{ r.tax_return.user.name }} ({{ r.tax_return.user.emp_no }})</a>
+  </div>
+  {{ doc_thread(r) }}
+  <p class="small">{% for f in r.live_files %}<a href="{{ url_for('employee.file_view', file_id=f.id) }}" target="_blank" rel="noopener">파일 {{ loop.index }}</a> · {{ f.uploaded_at|dt }}{{ ', ' if not loop.last }}{% endfor %}</p>
+  {% if r.tax_return.user_id != current_user.id %}{% include "hr/_doc_review_form.html" %}
+  {% else %}<p class="muted small">본인 건은 다른 HR 담당자가 처리합니다.</p>{% endif %}
+</article>
+{% else %}<div class="card"><p>확인할 증빙이 없습니다.</p></div>{% endfor %}
+{% endblock %}

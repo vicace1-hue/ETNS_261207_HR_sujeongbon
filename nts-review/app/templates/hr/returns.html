@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, status_badge %}
+{% block content %}
+<h1>대상자 목록 · {{ year }}년 귀속</h1>
+<form method="get" class="row wrap card">
+  <input type="hidden" name="year" value="{{ year }}">
+  <label>상태<select name="status"><option value="">전체</option>
+    {% for code, label in C.RETURN_STATUS.items() %}<option value="{{ code }}" {{ 'selected' if status == code }}>{{ label }}</option>{% endfor %}</select></label>
+  <label>부서<select name="dept"><option value="">전체</option>
+    {% for d in depts %}<option {{ 'selected' if dept == d }}>{{ d }}</option>{% endfor %}</select></label>
+  <label>이름·사번<input name="q" value="{{ q }}"></label>
+  <button class="btn">조회</button>
+</form>
+<div class="row">
+  <form method="post" action="{{ url_for('hr.remind', year=year) }}">{{ csrf() }}
+    <button class="btn" data-confirm="미제출자 전원에게 독촉 알림을 보낼까요?">미제출자 독촉 알림</button></form>
+  <a class="btn" href="{{ url_for('hr.export', year=year) }}">CSV 내려받기</a>
+</div>
+<table class="card">
+  <thead><tr><th>사번</th><th>성명</th><th>부서</th><th>상태</th><th class="num">공제 불가</th><th class="num">확인 필요</th><th class="num">미응답</th><th class="num">증빙 대기</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td>{{ r.user.emp_no }}</td><td>{{ r.user.name }}</td><td>{{ r.user.department or '' }}</td>
+    <td>{{ status_badge(r.status) }}{% if r.tr and r.tr.name_mismatch %} <span class="badge r-review">성명 불일치</span>{% endif %}</td>
+    <td class="num">{{ r.fail }}</td><td class="num">{{ r.review }}</td><td class="num">{{ r.nf }}</td><td class="num">{{ r.nd }}</td>
+    <td>{% if r.tr %}<a href="{{ url_for('hr.detail', rid=r.tr.id) }}">상세</a>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="9" class="muted">대상자가 없습니다.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps, csrf, doc_badge, doc_thread %}
+{% block content %}
+<h1>추가 증빙 제출</h1>
+{{ steps(tr, 'docs') }}
+<p class="flash flash-warn">올리기 전에 서류의 <b>주민등록번호 뒷자리·계좌번호를 가려 주세요</b>. 파일은 암호화해 보관하고 업무가 끝나면 폐기합니다. (PDF/JPG/PNG, 10MB 이하)</p>
+{% for r in tr.doc_requests %}
+<article class="card" id="doc{{ r.id }}">
+  <div class="row between"><h3>{{ r.doc_name }}</h3>{{ doc_badge(r.status) }}</div>
+  {% if r.guide %}<p class="muted">{{ r.guide }}</p>{% endif %}
+  {% if r.live_files %}<p class="small">제출 파일: {% for f in r.live_files %}<a href="{{ url_for('employee.file_view', file_id=f.id) }}" target="_blank" rel="noopener">파일 {{ loop.index }}</a> ({{ f.uploaded_at|dt }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if r.sensitive and r.status == 'APPROVED' %}<p class="small muted">HR 확인 완료 · 파일은 삭제되었습니다.</p>{% endif %}
+  {{ doc_thread(r) }}
+
+  {% if not tr.is_locked and r.status == 'REJECTED' %}
+  <div class="respond">
+    <div class="flash flash-error"><b>HR 담당자가 증빙을 반려했습니다.</b><div class="msg">반려 사유: {{ r.reject_reason }}</div></div>
+    <p class="q">어떻게 처리할까요?</p>
+    <div class="row wrap">
+      <form method="post" action="{{ url_for('employee.doc_na', doc_id=r.id) }}">
+        {{ csrf() }}<button class="btn" data-confirm="공제 제외에 동의하면 이 증빙과 관련된 공제는 빠집니다. 계속할까요?">공제 제외에 동의</button>
+      </form>
+    </div>
+    <details open><summary>다른 서류로 다시 제출</summary>
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('employee.doc_upload', doc_id=r.id) }}">
+        {{ csrf() }}
+        <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required>
+        <textarea name="message" rows="2" maxlength="2000" placeholder="HR에 남길 메모(선택)"></textarea>
+        <button class="btn primary">재제출</button>
+      </form>
+    </details>
+    <details><summary>파일 없이 재문의</summary>
+      <form method="post" action="{{ url_for('employee.doc_reinquire', doc_id=r.id) }}">
+        {{ csrf() }}
+        <textarea name="message" rows="3" maxlength="2000" required placeholder="반려 사유에 대한 설명이나 질문을 적어 주세요. (민감정보는 적지 마세요)"></textarea>
+        <button class="btn">재문의</button>
+      </form>
+    </details>
+  </div>
+  {% elif not tr.is_locked and r.status in ('REQUESTED', 'SUBMITTED') %}
+  <div class="row wrap">
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('employee.doc_upload', doc_id=r.id) }}" class="row">
+      {{ csrf() }}
+      <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required>
+      <button class="btn primary">{{ '추가 제출' if r.status == 'SUBMITTED' else '제출' }}</button>
+    </form>
+    {% if r.status == 'REQUESTED' %}
+    <form method="post" action="{{ url_for('employee.doc_na', doc_id=r.id) }}">
+      {{ csrf() }}<button class="btn" data-confirm="'해당 없음'으로 처리하면 관련 공제가 제외됩니다. 계속할까요?">해당 없음</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</article>
+{% else %}
+<div class="card"><p>요청된 추가 증빙이 없습니다.</p></div>
+{% endfor %}
+<a class="btn" href="{{ url_for('employee.results') }}">검토 결과로 돌아가기</a>
+{% endblock %}

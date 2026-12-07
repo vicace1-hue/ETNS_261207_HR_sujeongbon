@@ -305,6 +305,7 @@ def evaluate(facts, rules):
     item_rules = _rules(ctx, "ELIGIBLE_RELATION")
     dup_rule = next((r for r in _rules(ctx, "EXCLUSIVE") if r["params"].get("type") == "manual_duplicate"), None)
     seen_items = {}          # (가족, 세부유형) -> 먼저 나온 항목 (간소화 자료 항목이 먼저 오도록 정렬)
+    housing_issues = _housing_ownership_issues(ctx, facts, deps)
     ordered = sorted(facts["items"], key=lambda i: i.get("source") == "MANUAL")
     for it in ordered:
         d = deps.get(it["dependent_id"])
@@ -356,6 +357,10 @@ def evaluate(facts, rules):
                                          existing=_won(first["amount"])),
                                     dup_rule.get("legal_basis", ""), 0, d["id"], it["key"], it["category"]))
             issues.append((dup_rule, "DUP"))
+        for code, result, title, reason, basis in housing_issues.get(it["key"], []):
+            findings.append(Finding(f"ITEM:{it['key']}:{code}", code, result, title, reason, basis,
+                                    it["amount"] if result == "FAIL" else 0, d["id"], it["key"], it["category"]))
+            issues.append((None, "HOUSING_OWN"))
         if not issues:
             findings.append(Finding(f"ITEM:{it['key']}", "R-ITEM-OK", "PASS", "공제 항목",
                                     f"{label} {_won(it['amount'])} 공제 가능",
@@ -365,8 +370,8 @@ def evaluate(facts, rules):
                 findings.append(Finding(f"ITEM:{it['key']}:{rule['code']}", rule["code"], "FAIL", rule["title"],
                                         _msg(rule, d, ctx, amount=_won(it["amount"])), rule.get("legal_basis", ""),
                                         it["amount"], d["id"], it["key"], it["category"]))
-            elif kind == "DUP":
-                continue   # 위에서 이미 '중복 의심'으로 안내
+            elif kind in ("DUP", "HOUSING_OWN"):
+                continue   # 위에서 이미 안내
             elif kind == "FAIL_NOT_CLAIMED":
                 findings.append(Finding(f"ITEM:{it['key']}:{rule['code']}:NC", rule["code"], "FAIL", rule["title"],
                                         f"{d['name']}님은 기본공제를 신청하지 않은 가족이어서 이 항목"
@@ -409,6 +414,60 @@ def evaluate(facts, rules):
                                                **{**base, "doc_name": f"{base['doc_name']} ({d.get('name', '')})"}))
 
     return findings, docs
+
+
+def _housing_ownership_issues(ctx, facts, deps):
+    """주택임차차입금(소득세법 제52조 제4항)과 장기주택저당차입금(제5항)이 함께 공제되지 않도록 한다.
+
+    - 제4항: 과세기간 종료일 현재 무주택 세대의 세대주만 공제
+    - 제5항: 과세기간 종료일 현재 무주택 또는 1주택 세대의 세대주, 2주택 이상이면 배제
+    - 저당차입금은 그 주택을 취득하며 빌린 돈이므로 주택을 보유하면 제4항 요건(무주택)과 충돌한다.
+      무주택인데 두 항목이 모두 있으면(분양권 등 예외) 저당차입금을 '공제 불가'로 두고 이의 제기로 HR이 확인한다.
+    반환: {item_key: [(code, result, title, reason, legal_basis)]}
+    """
+    rule = next((r for r in _rules(ctx, "EXCLUSIVE") if r["params"].get("type") == "housing_ownership"), None)
+    if not rule:
+        return {}
+    p = rule["params"]
+    rent_sub, mort_sub = p.get("rent_loan_sub", "HOUSING_RENT_LOAN"), p.get("mortgage_sub", "HOUSING_MORTGAGE")
+    status = facts.get("answers", {}).get(p.get("answer_key", "home_owned_yearend"))
+    labels = p.get("status_labels", {})
+    basis = rule.get("legal_basis", "")
+    out = {}
+    for d in deps.values():
+        if d.get("relation") != "SELF":
+            continue   # 본인 명의만 공제 가능(R-HOU-01)하므로 본인 항목만 본다
+        rent = [it for it in facts["items"] if it["dependent_id"] == d["id"] and it["sub_type"] == rent_sub]
+        mort = [it for it in facts["items"] if it["dependent_id"] == d["id"] and it["sub_type"] == mort_sub]
+        if not rent and not mort:
+            continue
+        code, title = rule["code"], rule["title"]
+        if status not in labels:
+            for it in rent + mort:
+                out.setdefault(it["key"], []).append(
+                    (code, "REVIEW", "주택 보유 현황 필요", _fmt(p.get("msg_unknown", ""), year=ctx.tax_year), basis))
+            continue
+        st_label = labels[status]
+        rent_ok = status in p.get("rent_loan_allowed", ["NONE"])
+        mort_ok = status in p.get("mortgage_allowed", ["NONE", "ONE"])
+        if rent and mort and rent_ok and mort_ok:
+            mort_ok = False   # 둘 다 요건을 넘더라도 한 해에 하나만 인정 (무주택이면 임차차입금을 남긴다)
+            for it in mort:
+                out.setdefault(it["key"], []).append(
+                    (code, "FAIL", title, _fmt(p.get("msg_both", ""), status=st_label, year=ctx.tax_year,
+                                                amount=_won(it["amount"])), basis))
+            continue
+        if not rent_ok:
+            for it in rent:
+                out.setdefault(it["key"], []).append(
+                    (code, "FAIL", "주택임차차입금 무주택 요건", _fmt(p.get("msg_rent", ""), status=st_label,
+                                                              year=ctx.tax_year, amount=_won(it["amount"])), basis))
+        if not mort_ok:
+            for it in mort:
+                out.setdefault(it["key"], []).append(
+                    (code, "FAIL", "장기주택저당차입금 주택 수 요건", _fmt(p.get("msg_mortgage", ""), status=st_label,
+                                                                 year=ctx.tax_year, amount=_won(it["amount"])), basis))
+    return out
 
 
 def _has_items(facts, dep_id):

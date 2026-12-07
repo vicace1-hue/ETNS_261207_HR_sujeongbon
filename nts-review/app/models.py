@@ -297,11 +297,13 @@ class DocMessage(db.Model):
     doc_request_id = db.Column(db.Integer, db.ForeignKey("doc_requests.id"), nullable=False)
     author_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     author_role = db.Column(db.String(20), nullable=False)
-    kind = db.Column(db.String(20), nullable=False)   # HR_REJECT / HR_APPROVE / REINQUIRE / ACCEPT_EXCLUSION / RESUBMIT
+    # HR_REJECT / HR_APPROVE / SUBMIT / ADD_FILE / RESUBMIT / REINQUIRE / ACCEPT_EXCLUSION / NOT_APPLICABLE
+    kind = db.Column(db.String(20), nullable=False)
     message = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=now)
 
     author = db.relationship("User")
+    request = db.relationship("DocRequest", viewonly=True)
 
 
 class DocFile(db.Model):

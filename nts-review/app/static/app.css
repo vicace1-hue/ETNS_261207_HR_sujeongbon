@@ -114,3 +114,16 @@ details summary { cursor: pointer; color: var(--primary); margin: 6px 0; }
 
 /* 맞벌이 중복공제 확인란 */
 .questions tr.sub-confirm td { background: #f6f8fc; padding-left: 1.5rem; }
+
+/* 대기열 탭 */
+nav.tabs { display: flex; gap: .3rem; border-bottom: 2px solid #dfe3ea; margin: .5rem 0 1rem; }
+nav.tabs a { padding: .5rem 1rem; text-decoration: none; color: #555; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+nav.tabs a.active { color: #1a3d7c; border-bottom-color: #1a3d7c; font-weight: 600; }
+nav.tabs a b { margin-left: .3rem; }
+.finding.history { background: #fbfcfe; }
+
+/* 증빙 승인·반려 기록 */
+.thread .k-ok { color: #1e7b3c; font-weight: 600; }
+.thread .k-no { color: #b3261e; font-weight: 600; }
+table.decisions td { vertical-align: top; }
+table.decisions details .thread { min-width: 260px; }

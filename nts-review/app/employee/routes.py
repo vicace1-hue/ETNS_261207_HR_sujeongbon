@@ -7,7 +7,7 @@ from flask import (Blueprint, abort, current_app, flash, redirect, render_templa
 from flask_login import current_user, login_required
 
 from ..audit import log_action
-from ..constants import INCOME_BANDS, QUESTIONS, SPOUSE_CONFIRM_KEY, SPOUSE_WORKING_KEY, RELATIONS, SUB_TYPES, won
+from ..constants import HOME_OWNED, HOME_OWNED_KEY, INCOME_BANDS, QUESTIONS, SPOUSE_CONFIRM_KEY, SPOUSE_WORKING_KEY, RELATIONS, SUB_TYPES, won
 from ..extensions import db
 from ..models import (DeductionItem, Dependent, DocFile, DocMessage, DocRequest, Finding, FindingResponse, Notification,
                       Rule, TaxReturn, TaxYear, now)
@@ -236,6 +236,11 @@ def family():
         answers = tr.answers   # 질문 외 값(세액 추정용 급여 구간 등)은 유지
         answers.update({key: f.get("q_" + key) == "yes" for key, _ in QUESTIONS})
         answers[SPOUSE_CONFIRM_KEY] = answers[SPOUSE_WORKING_KEY] and f.get("q_" + SPOUSE_CONFIRM_KEY) == "yes"
+        home = f.get("q_" + HOME_OWNED_KEY)
+        if home in HOME_OWNED:
+            answers[HOME_OWNED_KEY] = home
+        else:
+            answers.pop(HOME_OWNED_KEY, None)
         tr.answers_json = json.dumps(answers)
         if errors:
             db.session.rollback()
@@ -397,9 +402,10 @@ def doc_upload(doc_id):
         flash(str(exc), "error")
         return redirect(url_for("employee.docs"))
     filesvc.store(req, ext, data)
-    if req.status == "REJECTED":
-        db.session.add(DocMessage(doc_request_id=req.id, author_id=current_user.id, author_role="EMPLOYEE",
-                                  kind="RESUBMIT", message=(request.form.get("message") or "").strip()[:2000] or None))
+    memo = (request.form.get("message") or "").strip()[:2000] or None
+    kind = {"REJECTED": "RESUBMIT", "SUBMITTED": "ADD_FILE"}.get(req.status, "SUBMIT")
+    db.session.add(DocMessage(doc_request_id=req.id, author_id=current_user.id, author_role="EMPLOYEE",
+                              kind=kind, message=memo))
     req.status = "SUBMITTED"
     req.reject_reason = None
     log_action("DOC_UPLOAD", "doc_request", req.id, doc_type=req.doc_type)
@@ -420,9 +426,8 @@ def doc_na(doc_id):
     if req.status not in ("REQUESTED", "REJECTED"):
         flash("이미 제출했거나 처리된 증빙입니다.", "warn")
         return redirect(url_for("employee.docs"))
-    if req.status == "REJECTED":
-        db.session.add(DocMessage(doc_request_id=req.id, author_id=current_user.id, author_role="EMPLOYEE",
-                                  kind="ACCEPT_EXCLUSION", message=None))
+    db.session.add(DocMessage(doc_request_id=req.id, author_id=current_user.id, author_role="EMPLOYEE",
+                              kind="ACCEPT_EXCLUSION" if req.status == "REJECTED" else "NOT_APPLICABLE", message=None))
     req.status = "NOT_APPLICABLE"
     rerun = False
     if req.trigger_rule_code == "D-DISABLED" and req.dependent:

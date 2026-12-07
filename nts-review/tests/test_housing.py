@@ -188,3 +188,28 @@ def test_manual_housing_item_not_in_pdf_is_not_flagged(app, client):
     with app.app_context():
         assert not [f for f in get_tr(app).active_findings() if f.rule_code == "R-ITEM-DUP"]
     assert self_dep  # noqa
+
+
+def test_ownership_question_resolves_rent_loan_vs_mortgage(app, client):
+    """부양가족 화면에서 주택 보유 현황을 고르면 임차차입금·저당차입금 중 하나만 공제 가능으로 남는다."""
+    _setup(app, client)
+    with app.app_context():
+        assert "q_home_owned_yearend" in client.get("/me/family").get_data(as_text=True)
+        base = family_form(get_tr(app))
+
+    def granted():
+        tr = get_tr(app)
+        out = set()
+        for it in tr.items:
+            if it.sub_type in ("HOUSING_RENT_LOAN", "HOUSING_MORTGAGE"):
+                fs = [f for f in tr.active_findings() if f.item_key == it.key]
+                if [f.result for f in fs] == ["PASS"]:
+                    out.add(it.sub_type)
+        return out
+
+    with app.app_context():
+        assert granted() == set()                    # 미선택: 둘 다 '확인 필요'
+    for status, expected in (("NONE", {"HOUSING_RENT_LOAN"}), ("ONE", {"HOUSING_MORTGAGE"}), ("MULTI", set())):
+        client.post("/me/family", data={**base, "q_home_owned_yearend": status})
+        with app.app_context():
+            assert granted() == expected, status

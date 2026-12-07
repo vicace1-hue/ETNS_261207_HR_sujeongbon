@@ -15,6 +15,8 @@ from ..services.review import pending_counts, refresh_status, run_review
 
 bp = Blueprint("hr", __name__, url_prefix="/hr")
 
+INQUIRY_TYPES = ("DISPUTE", "COMMENT", "REINQUIRE")   # 직원이 HR에 보낸 이의 제기·의견·재문의
+
 
 def selected_year():
     y = request.args.get("year", type=int)
@@ -192,9 +194,8 @@ def doc_review(doc_id):
     reason = (request.form.get("reason") or "").strip()[:1000]
     if decision == "APPROVE":
         req.status = "APPROVED"
-        if req.messages:
-            db.session.add(DocMessage(doc_request_id=req.id, author_id=current_user.id, author_role="HR",
-                                      kind="HR_APPROVE", message=reason or None))
+        db.session.add(DocMessage(doc_request_id=req.id, author_id=current_user.id, author_role="HR",
+                                  kind="HR_APPROVE", message=reason or None))
         if req.sensitive:
             # 민감 증빙: 확인 기록만 남기고 파일은 즉시 삭제 (PRD 4.2.3)
             if req.dependent:
@@ -283,19 +284,45 @@ def rereview(rid):
 @bp.route("/disputes")
 @role_required("HR")
 def disputes():
+    """이의 제기·의견 대기열. view=history 이면 처리가 끝난(또는 직원 재선택 대기 중인) 이전 기록을 보여 준다."""
     year = selected_year()
-    items = (Finding.query.join(TaxReturn).filter(TaxReturn.tax_year == year, Finding.status == "DISPUTED")
-             .order_by(Finding.updated_at).all()) if year else []
-    return render_template("hr/disputes.html", year=year, items=items)
+    view = "history" if request.args.get("view") == "history" else "open"
+    q = (request.args.get("q") or "").strip()
+    items, history = [], []
+    if year:
+        base = Finding.query.join(TaxReturn).filter(TaxReturn.tax_year == year)
+        items = base.filter(Finding.status == "DISPUTED").order_by(Finding.updated_at).all()
+        # 직원이 이의 제기·의견·재문의를 한 번이라도 남긴 항목 중 지금 대기열에 없는 것
+        history = base.filter(Finding.status != "DISPUTED",
+                              Finding.responses.any(FindingResponse.response_type.in_(INQUIRY_TYPES))).all()
+        history.sort(key=lambda f: f.responses[-1].created_at, reverse=True)
+        if q:
+            history = [f for f in history if q in f.tax_return.user.name or q in f.tax_return.user.emp_no]
+    return render_template("hr/disputes.html", year=year, items=items, history=history, view=view, q=q)
 
 
 @bp.route("/docs")
 @role_required("HR")
 def docs():
+    """증빙 확인 대기열. view=history 이면 HR의 승인·반려 기록을 처리 순서대로 보여 준다."""
     year = selected_year()
-    items = (DocRequest.query.join(TaxReturn).filter(TaxReturn.tax_year == year, DocRequest.status == "SUBMITTED")
-             .order_by(DocRequest.id).all()) if year else []
-    return render_template("hr/docs.html", year=year, items=items)
+    view = "history" if request.args.get("view") == "history" else "open"
+    q = (request.args.get("q") or "").strip()
+    result = request.args.get("result") if request.args.get("result") in ("HR_APPROVE", "HR_REJECT") else ""
+    items, decisions = [], []
+    if year:
+        items = (DocRequest.query.join(TaxReturn).filter(TaxReturn.tax_year == year, DocRequest.status == "SUBMITTED")
+                 .order_by(DocRequest.id).all())
+        dq = (DocMessage.query.join(DocRequest).join(TaxReturn)
+              .filter(TaxReturn.tax_year == year, DocMessage.kind.in_(("HR_APPROVE", "HR_REJECT"))))
+        if result:
+            dq = dq.filter(DocMessage.kind == result)
+        decisions = dq.order_by(DocMessage.created_at.desc(), DocMessage.id.desc()).all()
+        if q:
+            decisions = [m for m in decisions
+                         if q in m.request.tax_return.user.name or q in m.request.tax_return.user.emp_no]
+    return render_template("hr/docs.html", year=year, items=items, decisions=decisions, view=view, q=q,
+                           result=result)
 
 
 @bp.route("/remind", methods=["POST"])

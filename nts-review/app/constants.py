@@ -101,6 +101,10 @@ DOC_STATUS = {
 SPOUSE_WORKING_KEY = "spouse_working"
 SPOUSE_CONFIRM_KEY = "spouse_no_dup_confirmed"
 
+# 주택 보유 현황 (주택임차차입금/장기주택저당차입금 중복 방지)
+HOME_OWNED_KEY = "home_owned_yearend"
+HOME_OWNED = {"NONE": "무주택", "ONE": "1주택", "MULTI": "2주택 이상"}
+
 QUESTIONS = [
     (SPOUSE_WORKING_KEY, "배우자도 근로소득 등이 있어 따로 연말정산을 하나요? (맞벌이)"),
     ("joined_midyear", "올해 중도에 입사해서 종전 근무지 소득이 있나요?"),

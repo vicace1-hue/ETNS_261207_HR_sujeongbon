@@ -60,6 +60,33 @@ SCENARIOS = [
 ]
 
 
+RENT_PROOF = "test_2026_E1003_rent_proof.pdf"
+
+
+def build_rent_proof() -> bytes:
+    """월세 증빙 제출 단계용 가상 서류(임대차계약서 사본 + 이체 내역). 실제 계약 정보 아님."""
+    import io
+
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    from make_sample_pdf import _font
+    font = _font()
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    _, h = A4
+    lines = ["[테스트용 가상 서류] 임대차계약서 사본 및 월세 이체 내역",
+             "", "임차인: 이주택    임대인: 가상인", "주소: 가상시 가상구 테스트로 1",
+             "월세: 600,000원 × 12개월 = 7,200,000원 (2026.01 ~ 2026.12)",
+             "이체 계좌: ***-****-**** (가림 처리)", "", "※ 시스템 테스트용으로 만든 가상 문서입니다."]
+    c.setFont(font, 11)
+    for i, t in enumerate(lines):
+        c.drawString(40, h - 60 - i * 20, t)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
 def build(name):
     _, _, kwargs = next(s for s in SCENARIOS if s[0] == name)
     return build_pdf(**kwargs)
@@ -72,6 +99,9 @@ def main():
         with open(path, "wb") as fh:
             fh.write(build_pdf(**kwargs))
         print(f"생성: {name}  ({desc})")
+    with open(os.path.join(OUT_DIR, RENT_PROOF), "wb") as fh:
+        fh.write(build_rent_proof())
+    print(f"생성: {RENT_PROOF}  (E1003 월세 증빙 제출용 가상 서류)")
 
 
 if __name__ == "__main__":

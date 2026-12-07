@@ -78,6 +78,13 @@
       </td></tr>
       {% endif %}
       {% endfor %}
+      <tr><td>{{ tr.tax_year }}년 12월 31일 현재 우리 세대(세대원 포함)가 보유한 주택은 몇 채인가요?
+          <p class="muted small">주택임차차입금(전세자금대출)은 무주택일 때만, 장기주택저당차입금은 무주택·1주택일 때만 공제되며 두 가지를 한 해에 함께 공제받을 수 없습니다.</p></td>
+        <td class="nowrap">
+          {% for code, label in C.HOME_OWNED.items() %}
+          <label class="check"><input type="radio" name="q_home_owned_yearend" value="{{ code }}" {{ 'checked' if answers.get('home_owned_yearend') == code }}> {{ label }}</label>
+          {% endfor %}
+        </td></tr>
     </table>
   </fieldset>
   {% if not ro %}<button class="btn primary" data-busy="검토 중...">저장하고 자동 검토</button>{% endif %}

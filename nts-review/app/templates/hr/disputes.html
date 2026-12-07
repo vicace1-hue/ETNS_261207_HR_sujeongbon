@@ -2,6 +2,12 @@
 {% from "_macros.html" import csrf, result_badge, finding_thread %}
 {% block content %}
 <h1>이의 제기·의견 대기열 · {{ year }}년</h1>
+<nav class="tabs">
+  <a href="{{ url_for('hr.disputes', year=year) }}" class="{{ 'active' if view == 'open' }}">대기 중 <b>{{ items|length }}</b></a>
+  <a href="{{ url_for('hr.disputes', year=year, view='history') }}" class="{{ 'active' if view == 'history' }}">이전 기록 <b>{{ history|length if not q else '' }}</b></a>
+</nav>
+
+{% if view == 'open' %}
 {% for f in items %}
 <article class="card finding">
   <div class="row between">
@@ -10,7 +16,7 @@
     <a href="{{ url_for('hr.detail', rid=f.tax_return_id) }}#f{{ f.id }}">{{ f.tax_return.user.name }} ({{ f.tax_return.user.emp_no }})</a>
   </div>
   <p>{{ f.reason }}</p>
-  {{ finding_thread(f) }}
+  {{ finding_thread(f, true) }}
   {% if f.tax_return.user_id != current_user.id %}
   <form method="post" action="{{ url_for('hr.decide', fid=f.id) }}" class="respond">{{ csrf() }}
     <input type="hidden" name="next" value="{{ url_for('hr.disputes', year=year) }}">
@@ -20,5 +26,32 @@
   </form>
   {% else %}<p class="muted small">본인 건은 다른 HR 담당자가 처리합니다.</p>{% endif %}
 </article>
-{% else %}<div class="card"><p>대기 중인 이의 제기가 없습니다.</p></div>{% endfor %}
+{% else %}<div class="card"><p>대기 중인 이의 제기가 없습니다. 처리한 건은 <a href="{{ url_for('hr.disputes', year=year, view='history') }}">이전 기록</a>에서 볼 수 있습니다.</p></div>{% endfor %}
+
+{% else %}
+<form method="get" class="row card">
+  <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="view" value="history">
+  <input name="q" value="{{ q }}" placeholder="이름 또는 사번으로 찾기" maxlength="50">
+  <button class="btn">검색</button>
+  {% if q %}<a class="btn" href="{{ url_for('hr.disputes', year=year, view='history') }}">전체 보기</a>{% endif %}
+</form>
+<p class="muted small">직원이 이의 제기·의견·재문의를 남긴 항목 중 처리가 끝났거나 직원의 다시 선택을 기다리는 건입니다. 최근 처리 순으로 보여 주며 조회만 할 수 있습니다.</p>
+{% for f in history %}
+{% set last = f.responses[-1] %}
+<article class="card finding history">
+  <div class="row between">
+    <h3>{{ result_badge(f.effective_result) }} {{ f.title }}
+      {% if f.inquiry_count > 1 %}<span class="badge r-review">재문의 {{ f.inquiry_count - 1 }}회</span>{% endif %}</h3>
+    <a href="{{ url_for('hr.detail', rid=f.tax_return_id) }}#f{{ f.id }}">{{ f.tax_return.user.name }} ({{ f.tax_return.user.emp_no }})</a>
+  </div>
+  <p class="row wrap small">
+    <span class="badge st">{{ C.FINDING_STATUS[f.status] }}</span>
+    <span class="muted">마지막 처리 {{ last.created_at|dt }} · {{ '직원' if last.author_role == 'EMPLOYEE' else 'HR' ~ (' (' ~ last.author.name ~ ')' if last.author else '') }}</span>
+    <span class="muted">· 연말정산 상태: {{ C.RETURN_STATUS[f.tax_return.status] }}</span>
+  </p>
+  <p>{{ f.reason }}</p>
+  <details open><summary>대화 기록 {{ f.responses|length }}건</summary>{{ finding_thread(f, true) }}</details>
+</article>
+{% else %}<div class="card"><p>{{ '검색 결과가 없습니다.' if q else '이전 기록이 없습니다.' }}</p></div>{% endfor %}
+{% endif %}
 {% endblock %}

@@ -13,8 +13,9 @@ python -m venv .venv
 ```
 
 - **테스트 모드(기본값)**: 로그인 화면에 비밀번호 입력란이 없고 사번만으로 로그인합니다. 운영 전에는 `.env`에 `PASSWORDLESS_LOGIN=0`을 넣어 비밀번호 로그인(잠금·비밀번호 변경 포함)을 다시 켜세요.
-- 데모 계정과 비밀번호: `seeds/demo_users.json` (관리자 / HR / 직원 2명). 운영에서는 `--demo` 없이 시드하고 관리자 화면에서 사용자를 등록하세요.
+- 데모 계정과 비밀번호: `seeds/demo_users.json` (관리자 / HR / 직원 5명). 운영에서는 `--demo` 없이 시드하고 관리자 화면에서 사용자를 등록하세요.
 - 시연용 가상 간소화 PDF: `samples/sample_2026_hong.pdf` (`python tools/make_sample_pdf.py`로 다시 만들 수 있고, `--password`로 비밀번호를 걸 수 있습니다). 홍길동(E1001) 계정으로 올리면 됩니다.
+- 기능별 테스트 PDF와 계정 안내: [`samples/README.md`](samples/README.md) (주택자금, 맞벌이 부부, 비밀번호 PDF, 다른 연도 자료). `python tools/make_test_pdfs.py`로 다시 만들 수 있습니다.
 - 운영 실행: `.venv\Scripts\python run.py --prod --port 5000` (waitress). HTTPS 뒤에 두고 `.env`에 `SESSION_COOKIE_SECURE=1`과 키 값을 설정하세요 (`.env.example` 참고).
 - 증빙 파일 폐기(보관 기간 경과분): `.venv\Scripts\python -m flask --app run purge-files`. 작업 스케줄러에 하루 1회 등록을 권장합니다.
 - 테스트: `.venv\Scripts\python -m pytest tests -q`

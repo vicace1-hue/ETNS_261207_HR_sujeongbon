@@ -109,6 +109,24 @@ RULES_2026 = [
          params={"category": "DONATION", "sub_types": ["DON_POLITICAL", "DON_ESOP"], "allowed_relations": ["SELF"]},
          message_template="정치자금·우리사주조합 기부금은 본인이 낸 것만 공제됩니다. ({name}님 {amount})",
          legal_basis="조세특례제한법 제76조, 제88조의4"),
+    dict(code="R-HOU-02", category="HOUSING", rule_type="EXCLUSIVE", title="주택임차차입금·장기주택저당차입금 중복 공제 불가",
+         params={
+             "type": "housing_ownership", "answer_key": "home_owned_yearend",
+             "rent_loan_sub": "HOUSING_RENT_LOAN", "mortgage_sub": "HOUSING_MORTGAGE",
+             "status_labels": {"NONE": "무주택", "ONE": "1주택", "MULTI": "2주택 이상"},
+             "rent_loan_allowed": ["NONE"], "mortgage_allowed": ["NONE", "ONE"],
+             "msg_unknown": "주택임차차입금과 장기주택저당차입금은 {year}년 12월 31일 현재 주택 보유 현황에 따라 둘 중 "
+                            "하나만 공제됩니다. 부양가족 화면의 추가 확인 질문에서 주택 보유 현황을 선택해 주세요.",
+             "msg_rent": "주택임차차입금 원리금 상환액({amount})은 {year}년 12월 31일 현재 무주택 세대주만 공제받을 수 "
+                         "있습니다. (선택한 보유 현황: {status})",
+             "msg_mortgage": "장기주택저당차입금 이자상환액({amount})은 {year}년 12월 31일 현재 2주택 이상이면 공제받을 수 "
+                             "없습니다. (선택한 보유 현황: {status})",
+             "msg_both": "주택임차차입금과 장기주택저당차입금은 한 해에 함께 공제받을 수 없습니다. {status}이므로 "
+                         "주택임차차입금만 인정하고 장기주택저당차입금 이자상환액({amount})은 제외합니다. "
+                         "분양권 등 예외에 해당하면 '이의가 있어요'로 HR에 알려 주세요.",
+         },
+         message_template="주택임차차입금(무주택 세대주)과 장기주택저당차입금(주택 취득 차입금)은 한 해에 하나만 공제",
+         legal_basis="소득세법 제52조 제4항·제5항 (" + CONFIRM + ")"),
     dict(code="R-PEN-01", category="PENSION", rule_type="ELIGIBLE_RELATION", title="연금계좌는 본인 명의만",
          params={"category": "PENSION", "allowed_relations": ["SELF"]},
          message_template="연금저축·퇴직연금은 본인 명의 납입액만 공제됩니다. ({name}님 {amount})",

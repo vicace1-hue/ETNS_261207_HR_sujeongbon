@@ -376,7 +376,7 @@ def test_rejected_doc_employee_can_reinquire_or_accept_exclusion(app, client):
     with app.app_context():
         req = db.session.get(DocRequest, did)
         assert req.status == "SUBMITTED"
-        assert [m.kind for m in req.messages] == ["HR_REJECT", "REINQUIRE"]
+        assert [m.kind for m in req.messages] == ["SUBMIT", "HR_REJECT", "REINQUIRE"]
     logout(client)
     login(client, "hr01")
     assert "직인 있는 원본입니다" in client.get("/hr/docs").get_data(as_text=True)
@@ -456,3 +456,98 @@ def test_spouse_dup_confirmation_flow(app, client):
         tr = get_tr(app)
         assert tr.answers["spouse_no_dup_confirmed"] is False
         assert not [x for x in tr.active_findings() if x.rule_code == "R-PER-SPDUP"]
+
+
+def test_hr_dispute_history_keeps_past_records(app, client):
+    """처리한 이의 제기는 대기열에서 빠지지만 '이전 기록'에서 대화 전체와 처리 담당자를 볼 수 있다."""
+    target, _ = _answer_all_and_dispute_one(app, client)
+    logout(client)
+    login(client, "hr01")
+    html = client.get("/hr/disputes").get_data(as_text=True)
+    assert "특수교육비입니다" in html and "대기 중 <b>1</b>" in html
+
+    client.post(f"/hr/findings/{target}/decide", data={"decision": "REJECT", "message": "직계존속 대학 교육비입니다"})
+    html = client.get("/hr/disputes").get_data(as_text=True)
+    assert "대기 중 <b>0</b>" in html and "특수교육비입니다" not in html
+
+    hist = client.get("/hr/disputes?view=history").get_data(as_text=True)
+    assert "특수교육비입니다" in hist and "직계존속 대학 교육비입니다" in hist     # 직원 이의 + HR 답변
+    assert "HR (박인사)" in hist                                                # 처리 담당자
+    assert "다시 선택 필요" in hist                                              # 현재 상태
+    assert "홍길동" in client.get("/hr/disputes?view=history&q=E1001").get_data(as_text=True)
+    assert "검색 결과가 없습니다" in client.get("/hr/disputes?view=history&q=없는사람").get_data(as_text=True)
+
+    # 직원이 재문의 → 다시 대기열로, 처리 후 이전 기록에 2회 문의가 모두 남는다
+    logout(client)
+    login(client, "E1001")
+    client.post(f"/me/findings/{target}/respond", data={"action": "REINQUIRE", "message": "장애인 특수교육입니다"})
+    logout(client)
+    login(client, "hr01")
+    assert "장애인 특수교육입니다" in client.get("/hr/disputes").get_data(as_text=True)
+    client.post(f"/hr/findings/{target}/decide", data={"decision": "ACCEPT", "message": "증빙 확인, 인정합니다"})
+    hist = client.get("/hr/disputes?view=history").get_data(as_text=True)
+    for msg in ("특수교육비입니다", "직계존속 대학 교육비입니다", "장애인 특수교육입니다", "증빙 확인, 인정합니다"):
+        assert msg in hist
+    assert "재문의 1회" in hist
+
+    # 직원 화면에는 HR 담당자 이름을 표시하지 않는다
+    logout(client)
+    login(client, "E1001")
+    assert "박인사" not in client.get("/me/results").get_data(as_text=True)
+
+
+def test_hr_doc_history_keeps_approve_and_reject_records(app, client):
+    """증빙을 반려했다가 재제출 후 승인하면 '승인·반려 기록'에 두 건이 모두 남는다."""
+    full_flow(app, client)
+    with app.app_context():
+        doc = next(d.id for d in get_tr(app).doc_requests if d.doc_type == "EDU_CERT")
+    client.post(f"/me/docs/{doc}/upload", data={"file": (io.BytesIO(b"%PDF-1.4 x"), "a.pdf")},
+                content_type="multipart/form-data")
+    logout(client)
+    login(client, "hr01")
+    assert "대기 중 <b>1</b>" in client.get("/hr/docs").get_data(as_text=True)
+    client.post(f"/hr/docs/{doc}/review", data={"decision": "REJECT", "reason": "학원 영수증이 아닙니다"})
+    logout(client)
+    login(client, "E1001")
+    client.post(f"/me/docs/{doc}/upload", data={"file": (io.BytesIO(b"%PDF-1.4 y"), "b.pdf"), "message": "다시 냅니다"},
+                content_type="multipart/form-data")
+    logout(client)
+    login(client, "hr01")
+    client.post(f"/hr/docs/{doc}/review", data={"decision": "APPROVE"})
+
+    assert "대기 중 <b>0</b>" in client.get("/hr/docs").get_data(as_text=True)
+    hist = client.get("/hr/docs?view=history").get_data(as_text=True)
+    assert "승인·반려 기록 <b>2</b>" in hist
+    assert "학원 영수증이 아닙니다" in hist and "박인사" in hist and "교육비 납입증명서" in hist
+    assert hist.count('class="badge r-pass">승인') == 1 and hist.count('class="badge r-fail">반려') == 1
+    # 전체 기록: 제출 → 반려 → 재제출(메모) → 승인
+    for word in ("제출", "재제출", "다시 냅니다"):
+        assert word in hist
+    only_rejects = client.get("/hr/docs?view=history&result=HR_REJECT").get_data(as_text=True)
+    assert 'r-fail">반려' in only_rejects and 'r-pass">승인' not in only_rejects
+    assert "검색 결과가 없습니다" in client.get("/hr/docs?view=history&q=없는사람").get_data(as_text=True)
+    assert "홍길동" in client.get("/hr/docs?view=history&q=E1001").get_data(as_text=True)
+
+    logout(client)
+    login(client, "E1001")
+    mine = client.get("/me/docs").get_data(as_text=True)
+    assert "승인" in mine and "박인사" not in mine          # 직원 화면에는 담당자 이름 없음
+
+
+def test_legacy_doc_approval_is_backfilled(app):
+    from app import backfill_doc_approvals
+    from app.models import DocMessage, now
+    with app.app_context():
+        u = User.query.filter_by(emp_no="E1001").first()
+        hr = User.query.filter_by(emp_no="hr01").first()
+        tr = TaxReturn(user_id=u.id, tax_year=2026)
+        db.session.add(tr)
+        db.session.flush()
+        req = DocRequest(tax_return_id=tr.id, dkey="D-EDU", doc_type="EDU_CERT", doc_name="교육비 납입증명서",
+                         status="APPROVED", reviewed_by=hr.id, reviewed_at=now())
+        db.session.add(req)
+        db.session.commit()
+        backfill_doc_approvals()
+        backfill_doc_approvals()            # 두 번 돌려도 한 번만 채운다
+        msgs = DocMessage.query.filter_by(doc_request_id=req.id).all()
+        assert [(m.kind, m.author_id) for m in msgs] == [("HR_APPROVE", hr.id)]

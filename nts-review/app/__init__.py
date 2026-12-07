@@ -72,6 +72,7 @@ def init_db():
     if is_pg and _pg_schema_ready():
         # 이미 준비된 DB에는 DDL을 보내지 않는다 (서버리스 콜드 스타트마다 ALTER가 겹치면 교착이 난다).
         migrate_legacy_rejections()
+        backfill_doc_approvals()
         return
     try:
         if is_pg:
@@ -92,6 +93,23 @@ def init_db():
         db.session.rollback()
         raise
     migrate_legacy_rejections()
+    backfill_doc_approvals()
+
+
+def backfill_doc_approvals():
+    """예전에는 대화가 없는 증빙을 승인하면 승인 기록(DocMessage)을 남기지 않았다.
+    처리 이력에 빠지지 않도록 승인자·승인 시각으로 기록을 채운다."""
+    from .models import DocMessage, DocRequest
+
+    added = 0
+    for req in DocRequest.query.filter(DocRequest.status == "APPROVED", DocRequest.reviewed_by.isnot(None)).all():
+        if any(m.kind == "HR_APPROVE" for m in req.messages):
+            continue
+        db.session.add(DocMessage(doc_request_id=req.id, author_id=req.reviewed_by, author_role="HR",
+                                  kind="HR_APPROVE", message=None, created_at=req.reviewed_at))
+        added += 1
+    if added:
+        db.session.commit()
 
 
 def migrate_legacy_rejections():

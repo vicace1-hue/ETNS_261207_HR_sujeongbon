@@ -61,7 +61,7 @@
     </div>
     <p>{{ f.reason }}</p>
     {% if f.overridden_result %}<p class="small">엔진 판정 {{ C.RESULT_LABELS[f.result] }} → HR 변경 {{ C.RESULT_LABELS[f.overridden_result] }}: {{ f.override_reason }}</p>{% endif %}
-    {{ finding_thread(f) }}
+    {{ finding_thread(f, true) }}
     {% if not is_self and tr.status != 'CONFIRMED' %}
       {% if f.status == 'DISPUTED' %}
       <form method="post" action="{{ url_for('hr.decide', fid=f.id) }}" class="respond">{{ csrf() }}
@@ -87,7 +87,7 @@
 <article class="card">
   <div class="row between"><h3>{{ r.doc_name }}{% if r.sensitive %} <span class="badge r-review">민감 증빙</span>{% endif %}</h3>{{ doc_badge(r.status) }}</div>
   {% if r.live_files %}<p class="small">{% for f in r.live_files %}<a href="{{ url_for('employee.file_view', file_id=f.id) }}" target="_blank" rel="noopener">파일 {{ loop.index }}</a> ({{ (f.size/1024)|round(1) }}KB){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
-  {{ doc_thread(r) }}
+  {{ doc_thread(r, true) }}
   {% if not is_self and r.status == 'SUBMITTED' %}
   {% include "hr/_doc_review_form.html" %}
   {% endif %}

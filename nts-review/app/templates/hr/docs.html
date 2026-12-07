@@ -1,7 +1,13 @@
 {% extends "base.html" %}
-{% from "_macros.html" import doc_thread %}
+{% from "_macros.html" import doc_thread, doc_kind %}
 {% block content %}
 <h1>증빙 확인 대기열 · {{ year }}년</h1>
+<nav class="tabs">
+  <a href="{{ url_for('hr.docs', year=year) }}" class="{{ 'active' if view == 'open' }}">대기 중 <b>{{ items|length }}</b></a>
+  <a href="{{ url_for('hr.docs', year=year, view='history') }}" class="{{ 'active' if view == 'history' }}">승인·반려 기록{% if not q and not result %} <b>{{ decisions|length }}</b>{% endif %}</a>
+</nav>
+
+{% if view == 'open' %}
 {% set next_url = url_for('hr.docs', year=year) %}
 {% for r in items %}
 <article class="card">
@@ -9,10 +15,45 @@
     <h3>{{ r.doc_name }}{% if r.sensitive %} <span class="badge r-review">민감 증빙</span>{% endif %}</h3>
     <a href="{{ url_for('hr.detail', rid=r.tax_return_id) }}">{{ r.tax_return.user.name }} ({{ r.tax_return.user.emp_no }})</a>
   </div>
-  {{ doc_thread(r) }}
+  {{ doc_thread(r, true) }}
   <p class="small">{% for f in r.live_files %}<a href="{{ url_for('employee.file_view', file_id=f.id) }}" target="_blank" rel="noopener">파일 {{ loop.index }}</a> · {{ f.uploaded_at|dt }}{{ ', ' if not loop.last }}{% endfor %}</p>
   {% if r.tax_return.user_id != current_user.id %}{% include "hr/_doc_review_form.html" %}
   {% else %}<p class="muted small">본인 건은 다른 HR 담당자가 처리합니다.</p>{% endif %}
 </article>
-{% else %}<div class="card"><p>확인할 증빙이 없습니다.</p></div>{% endfor %}
+{% else %}<div class="card"><p>확인할 증빙이 없습니다. 처리한 건은 <a href="{{ url_for('hr.docs', year=year, view='history') }}">승인·반려 기록</a>에서 볼 수 있습니다.</p></div>{% endfor %}
+
+{% else %}
+<form method="get" class="row wrap card">
+  <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="view" value="history">
+  <select name="result" data-autosubmit>
+    <option value="">승인·반려 전체</option>
+    <option value="HR_APPROVE" {{ 'selected' if result == 'HR_APPROVE' }}>승인만</option>
+    <option value="HR_REJECT" {{ 'selected' if result == 'HR_REJECT' }}>반려만</option>
+  </select>
+  <input name="q" value="{{ q }}" placeholder="이름 또는 사번으로 찾기" maxlength="50">
+  <button class="btn">검색</button>
+  {% if q or result %}<a class="btn" href="{{ url_for('hr.docs', year=year, view='history') }}">전체 보기</a>{% endif %}
+</form>
+<p class="muted small">HR 담당자가 승인·반려한 기록입니다. 같은 증빙을 반려 후 다시 승인했다면 두 기록이 모두 남습니다. 최근 처리 순이며 조회만 할 수 있습니다. 민감 증빙은 승인 후 파일이 삭제되고 확인 기록만 남습니다.</p>
+<table class="card decisions">
+  <thead><tr><th>처리 일시</th><th>결과</th><th>직원</th><th>증빙</th><th>처리 담당자</th><th>사유·메모</th><th>현재 상태</th></tr></thead>
+  <tbody>
+  {% for m in decisions %}
+  {% set r = m.request %}
+  <tr>
+    <td class="nowrap">{{ m.created_at|dt }}</td>
+    <td><span class="badge {{ 'r-pass' if m.kind == 'HR_APPROVE' else 'r-fail' }}">{{ doc_kind(m.kind) }}</span></td>
+    <td class="nowrap"><a href="{{ url_for('hr.detail', rid=r.tax_return_id) }}">{{ r.tax_return.user.name }} ({{ r.tax_return.user.emp_no }})</a></td>
+    <td>{{ r.doc_name }}{% if r.sensitive %} <span class="badge r-review">민감</span>{% endif %}</td>
+    <td class="nowrap">{{ m.author.name if m.author else '-' }}</td>
+    <td>{{ m.message or '' }}</td>
+    <td class="nowrap">{{ C.DOC_STATUS.get(r.status, r.status) }}
+      <details><summary class="small">전체 기록</summary>{{ doc_thread(r, true) }}</details></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">{{ '검색 결과가 없습니다.' if q or result else '승인·반려 기록이 없습니다.' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
 {% endblock %}

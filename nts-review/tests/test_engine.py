@@ -163,3 +163,61 @@ def test_spouse_dup_check_skipped_when_not_needed():
     assert not _spdup(run([], answers={"spouse_working": True})[0])           # 공제받는 가족 없음
     spouse_only = [dep(2, "SPOUSE", date(1986, 1, 1))]
     assert not _spdup(run(spouse_only, answers={"spouse_working": True})[0])  # 배우자 본인은 대상 아님
+
+
+# ---- 주택임차차입금(제52조 제4항) · 장기주택저당차입금(제5항) 중복 공제 방지
+RENT = item("1:HOUSING:HOUSING_RENT_LOAN", 1, "HOUSING", "HOUSING_RENT_LOAN", 1_800_000)
+MORT = item("1:HOUSING:HOUSING_MORTGAGE", 1, "HOUSING", "HOUSING_MORTGAGE", 5_000_000)
+
+
+def _housing(findings):
+    """세부유형별로 (판정 결과 목록) — 공제 가능(PASS)은 'R-ITEM-OK'."""
+    out = {}
+    for f in findings:
+        if f.item_key in (RENT["key"], MORT["key"]):
+            out.setdefault(f.item_key.split(":")[2], []).append((f.rule_code, f.result))
+    return out
+
+
+def _granted(findings):
+    return {k for k, v in _housing(findings).items() if v == [("R-ITEM-OK", "PASS")]}
+
+
+@pytest.mark.parametrize("status, granted", [
+    ("NONE", {"HOUSING_RENT_LOAN"}),       # 무주택: 임차차입금만 (저당차입금은 제외, 이의 제기로 예외 확인)
+    ("ONE", {"HOUSING_MORTGAGE"}),         # 1주택: 무주택 요건이 깨져 임차차입금 제외
+    ("MULTI", set()),                      # 2주택 이상: 둘 다 제외
+])
+def test_rent_loan_and_mortgage_never_both_granted(status, granted):
+    f, _ = run([], [RENT, MORT], answers={"home_owned_yearend": status})
+    assert _granted(f) == granted
+    assert len(_granted(f)) <= 1
+
+
+def test_both_items_without_ownership_answer_need_review():
+    f, _ = run([], [RENT, MORT])
+    h = _housing(f)
+    assert h["HOUSING_RENT_LOAN"] == [("R-HOU-02", "REVIEW")]
+    assert h["HOUSING_MORTGAGE"] == [("R-HOU-02", "REVIEW")]
+    assert not _granted(f)
+
+
+@pytest.mark.parametrize("status, rent_ok, mort_ok", [
+    ("NONE", True, True), ("ONE", False, True), ("MULTI", False, False),
+])
+def test_single_item_follows_ownership_requirement(status, rent_ok, mort_ok):
+    assert (_granted(run([], [RENT], answers={"home_owned_yearend": status})[0]) == {"HOUSING_RENT_LOAN"}) == rent_ok
+    assert (_granted(run([], [MORT], answers={"home_owned_yearend": status})[0]) == {"HOUSING_MORTGAGE"}) == mort_ok
+
+
+def test_excluded_housing_item_carries_impact_and_reason():
+    f, _ = run([], [RENT, MORT], answers={"home_owned_yearend": "NONE"})
+    mort = next(x for x in f if x.item_key == MORT["key"])
+    assert mort.result == "FAIL" and mort.impact_amount == 5_000_000
+    assert "함께 공제받을 수 없습니다" in mort.reason
+
+
+def test_manual_mortgage_also_blocked_when_rent_loan_in_pdf():
+    manual = item("M9", 1, "HOUSING", "HOUSING_MORTGAGE", 3_000_000, source="MANUAL")
+    f, _ = run([], [RENT, manual], answers={"home_owned_yearend": "NONE"})
+    assert [(x.rule_code, x.result) for x in f if x.item_key == "M9"] == [("R-HOU-02", "FAIL")]

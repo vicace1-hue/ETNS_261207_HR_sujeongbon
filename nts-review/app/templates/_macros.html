@@ -31,23 +31,25 @@
 </ol>
 {% endmacro %}
 
-{% macro doc_thread(r) %}
+{% macro doc_kind(kind) %}{{ {'HR_REJECT':'반려','HR_APPROVE':'승인','SUBMIT':'제출','ADD_FILE':'추가 제출','RESUBMIT':'재제출',
+  'REINQUIRE':'재문의','ACCEPT_EXCLUSION':'공제 제외 동의','NOT_APPLICABLE':'해당 없음'}.get(kind, kind) }}{% endmacro %}
+{% macro doc_thread(r, show_names=false) %}
 {% if r.messages %}
 <ul class="thread">
   {% for m in r.messages %}
-  <li><b>{{ '직원' if m.author_role == 'EMPLOYEE' else 'HR' }}</b> · {{ m.created_at|dt }} ·
-    {{ {'HR_REJECT':'반려','HR_APPROVE':'승인','REINQUIRE':'재문의','ACCEPT_EXCLUSION':'공제 제외 동의','RESUBMIT':'재제출'}.get(m.kind, m.kind) }}
+  <li><b>{{ '직원' if m.author_role == 'EMPLOYEE' else 'HR' }}{% if show_names and m.author_role != 'EMPLOYEE' and m.author %} ({{ m.author.name }}){% endif %}</b> · {{ m.created_at|dt }} ·
+    <span class="{{ 'k-ok' if m.kind == 'HR_APPROVE' else ('k-no' if m.kind == 'HR_REJECT' else '') }}">{{ doc_kind(m.kind) }}</span>
     {% if m.message %}<div class="msg">{{ m.message }}</div>{% endif %}</li>
   {% endfor %}
 </ul>
 {% endif %}
 {% endmacro %}
 
-{% macro finding_thread(f) %}
+{% macro finding_thread(f, show_names=false) %}
 {% if f.responses %}
 <ul class="thread">
   {% for r in f.responses %}
-  <li><b>{{ '직원' if r.author_role == 'EMPLOYEE' else 'HR' }}</b> · {{ r.created_at|dt }} ·
+  <li><b>{{ '직원' if r.author_role == 'EMPLOYEE' else 'HR' }}{% if show_names and r.author_role != 'EMPLOYEE' and r.author %} ({{ r.author.name }}){% endif %}</b> · {{ r.created_at|dt }} ·
     {{ {'ACCEPT':'공제 제외 동의','CORRECT':'정보 수정','DISPUTE':'이의 제기','COMMENT':'의견','REINQUIRE':'재문의','HR_ACCEPT':'이의 수용','HR_REJECT':'이의 기각','HR_OVERRIDE':'판정 변경'}.get(r.response_type, r.response_type) }}
     {% if r.message %}<div class="msg">{{ r.message }}</div>{% endif %}</li>
   {% endfor %}

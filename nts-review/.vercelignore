@@ -9,3 +9,4 @@ tools
 samples
 .env.local
 .vercel
+supabase

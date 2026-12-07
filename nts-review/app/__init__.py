@@ -32,12 +32,65 @@ AUDIT_TRIGGERS = [
        BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END;""",
 ]
 
+# PostgreSQL(Supabase)용: 같은 규칙을 트리거 함수로 건다.
+AUDIT_TRIGGERS_PG = [
+    """CREATE OR REPLACE FUNCTION audit_logs_append_only() RETURNS trigger AS $$
+       BEGIN RAISE EXCEPTION 'audit_logs is append-only'; END; $$ LANGUAGE plpgsql""",
+    "DROP TRIGGER IF EXISTS audit_logs_no_update ON audit_logs",
+    """CREATE TRIGGER audit_logs_no_update BEFORE UPDATE ON audit_logs
+       FOR EACH ROW EXECUTE FUNCTION audit_logs_append_only()""",
+    "DROP TRIGGER IF EXISTS audit_logs_no_delete ON audit_logs",
+    """CREATE TRIGGER audit_logs_no_delete BEFORE DELETE ON audit_logs
+       FOR EACH ROW EXECUTE FUNCTION audit_logs_append_only()""",
+]
+
+
+def _database_url(app):
+    """DATABASE_URL(Supabase 등 PostgreSQL)이 있으면 그것을, 없으면 instance/app.db(SQLite)를 쓴다."""
+    url = os.environ.get("DATABASE_URL", "").strip()
+    if not url:
+        return "sqlite:///" + os.path.join(app.instance_path, "app.db")
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            url = "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+def _pg_schema_ready():
+    names = [t.name for t in db.metadata.sorted_tables]
+    row = db.session.execute(text(
+        "SELECT count(*) FILTER (WHERE rowsecurity), count(*) FROM pg_tables "
+        "WHERE schemaname = current_schema() AND tablename = ANY(:names)"), {"names": names}).one()
+    triggers = db.session.execute(text(
+        "SELECT count(*) FROM pg_trigger WHERE tgname IN ('audit_logs_no_update', 'audit_logs_no_delete')")).scalar()
+    db.session.commit()
+    return row[0] == row[1] == len(names) and triggers == 2
+
 
 def init_db():
-    db.create_all()
-    for ddl in AUDIT_TRIGGERS:
-        db.session.execute(text(ddl))
-    db.session.commit()
+    is_pg = db.engine.dialect.name == "postgresql"
+    if is_pg and _pg_schema_ready():
+        # 이미 준비된 DB에는 DDL을 보내지 않는다 (서버리스 콜드 스타트마다 ALTER가 겹치면 교착이 난다).
+        migrate_legacy_rejections()
+        return
+    try:
+        if is_pg:
+            # 서버리스 인스턴스 여러 개가 동시에 시작해도 스키마 생성은 한 번에 하나만 하도록 잠근다.
+            db.session.execute(text("SELECT pg_advisory_xact_lock(726120701)"))
+            db.metadata.create_all(bind=db.session.connection())
+        else:
+            db.create_all()
+        for ddl in (AUDIT_TRIGGERS_PG if is_pg else AUDIT_TRIGGERS):
+            db.session.execute(text(ddl))
+        if is_pg:
+            # Supabase는 public 스키마를 REST API(anon 키)로 노출한다. 정책 없이 RLS를 켜서 그 경로를 막는다.
+            # 앱은 postgres 역할로 직접 접속하므로 영향을 받지 않는다.
+            for table in db.metadata.sorted_tables:
+                db.session.execute(text(f'ALTER TABLE "{table.name}" ENABLE ROW LEVEL SECURITY'))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
     migrate_legacy_rejections()
 
 
@@ -70,10 +123,15 @@ def create_app(test_config=None):
     app = Flask(__name__, instance_relative_config=True, instance_path=instance_path)
     app.config.from_object(Config)
     os.makedirs(app.instance_path, exist_ok=True)
-    app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///" + os.path.join(app.instance_path, "app.db")
+    app.config["SQLALCHEMY_DATABASE_URI"] = _database_url(app)
     app.config["UPLOAD_DIR"] = os.path.join(app.instance_path, "uploads")
     if test_config:
         app.config.update(test_config)
+    if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql"):
+        # Supabase 트랜잭션 풀러(6543)는 prepared statement를 지원하지 않고, 서버리스에서는 연결을 쥐고 있지 않는다.
+        from sqlalchemy.pool import NullPool
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"poolclass": NullPool,
+                                                   "connect_args": {"prepare_threshold": None}}
     load_keys(app)
     os.makedirs(app.config["UPLOAD_DIR"], exist_ok=True)
 
@@ -150,7 +208,11 @@ def create_app(test_config=None):
         init_db()
         if os.environ.get("DEMO_AUTO_SEED", "").strip() in ("1", "true", "True", "yes"):
             from .seeds import seed_all
-            seed_all(demo=True)   # 이미 있으면 건너뛰므로 여러 번 불러도 된다
+            try:
+                seed_all(demo=True)   # 이미 있으면 건너뛰므로 여러 번 불러도 된다
+            except Exception:         # 다른 인스턴스가 동시에 시드한 경우(중복 키) — 이미 들어가 있으면 그만이다
+                db.session.rollback()
+                logging.getLogger(__name__).warning("데모 시드 건너뜀", exc_info=True)
     return app
 
 

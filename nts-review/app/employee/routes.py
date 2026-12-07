@@ -16,7 +16,6 @@ from ..services import files as filesvc
 from ..services.notify import notify
 from ..services.estimate import estimate_for_return, estimate_rule
 from ..services.review import notify_hr_of, pending_counts, refresh_status, run_review
-from ..services.upload import ingest
 
 bp = Blueprint("employee", __name__, url_prefix="/me")
 
@@ -110,6 +109,7 @@ def upload():
             return redirect(url_for("employee.upload"))
         password = request.form.get("pdf_password") or None
         files = [(f.filename, f.read()) for f in uploaded]
+        from ..services.upload import ingest   # PDF 라이브러리는 무거워서 업로드할 때만 불러온다
         out = ingest(tr, files, password, current_app.config)
         password = None
         files.clear()

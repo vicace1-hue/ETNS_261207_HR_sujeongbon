@@ -138,7 +138,9 @@ def create_app(test_config=None):
     load_dotenv()
     # Vercel 서버리스는 /tmp 만 쓰기 가능하다 (인스턴스마다 따로 있고 수시로 초기화되는 시연용 저장소).
     instance_path = os.environ.get("INSTANCE_PATH") or ("/tmp/instance" if os.environ.get("VERCEL") else None)
-    app = Flask(__name__, instance_relative_config=True, instance_path=instance_path)
+    # 정적 파일은 public/static 에 둔다: Vercel에서는 파이썬을 거치지 않고 CDN이 바로 내려준다.
+    static_folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "public", "static")
+    app = Flask(__name__, instance_relative_config=True, instance_path=instance_path, static_folder=static_folder)
     app.config.from_object(Config)
     os.makedirs(app.instance_path, exist_ok=True)
     app.config["SQLALCHEMY_DATABASE_URI"] = _database_url(app)
@@ -146,10 +148,12 @@ def create_app(test_config=None):
     if test_config:
         app.config.update(test_config)
     if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql"):
-        # Supabase 트랜잭션 풀러(6543)는 prepared statement를 지원하지 않고, 서버리스에서는 연결을 쥐고 있지 않는다.
-        from sqlalchemy.pool import NullPool
-        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"poolclass": NullPool,
-                                                   "connect_args": {"prepare_threshold": None}}
+        # Supabase 트랜잭션 풀러(6543)는 prepared statement를 지원하지 않는다.
+        # 연결은 작은 풀로 재사용한다: 요청마다 새로 접속(TLS·인증)하면 그것만으로 수백 ms가 든다.
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+            "pool_size": 2, "max_overflow": 3, "pool_pre_ping": True, "pool_recycle": 240,
+            "connect_args": {"prepare_threshold": None},
+        }
     load_keys(app)
     os.makedirs(app.config["UPLOAD_DIR"], exist_ok=True)
 

@@ -226,6 +226,27 @@ def evaluate(facts, rules):
                                     f"{d['name']}님을 사내 다른 직원도 기본공제 대상으로 신청했습니다.",
                                     dependent_id=d["id"], category="PERSONAL"))
 
+    # 1-0) 맞벌이 배우자와 중복 인적공제 확인
+    answers = facts.get("answers", {})
+    for rule in _rules(ctx, "EXCLUSIVE"):
+        p = rule["params"]
+        if p.get("type") != "spouse_dup_confirm" or not answers.get(p.get("question")):
+            continue
+        claimed = [d for d in deps.values()
+                   if d.get("relation") not in ("SELF", "SPOUSE", None, "UNKNOWN")
+                   and (d.get("claim_basic") or d.get("claim_child_credit"))]
+        if not claimed:
+            continue
+        names = ", ".join(d["name"] for d in claimed)
+        if answers.get(p.get("confirm")):
+            findings.append(Finding("SPDUP", rule["code"], "PASS", rule["title"],
+                                    f"배우자와 같은 부양가족({names})을 중복으로 인적공제받지 않는 것을 확인했습니다.",
+                                    rule.get("legal_basis", ""), category="PERSONAL"))
+        else:
+            findings.append(Finding("SPDUP", rule["code"], "REVIEW", rule["title"],
+                                    _msg(rule, None, ctx, names=names), rule.get("legal_basis", ""),
+                                    category="PERSONAL"))
+
     # 1-1) 경로우대 등 추가공제 안내
     for rule in _rules(ctx, "AGE_LIMIT"):
         if rule["params"].get("applies_to") != "SENIOR":
@@ -282,7 +303,10 @@ def evaluate(facts, rules):
 
     # 3) 공제 항목별 판정
     item_rules = _rules(ctx, "ELIGIBLE_RELATION")
-    for it in facts["items"]:
+    dup_rule = next((r for r in _rules(ctx, "EXCLUSIVE") if r["params"].get("type") == "manual_duplicate"), None)
+    seen_items = {}          # (가족, 세부유형) -> 먼저 나온 항목 (간소화 자료 항목이 먼저 오도록 정렬)
+    ordered = sorted(facts["items"], key=lambda i: i.get("source") == "MANUAL")
+    for it in ordered:
         d = deps.get(it["dependent_id"])
         if d is None:
             continue
@@ -323,6 +347,15 @@ def evaluate(facts, rules):
                 issues.append((rule, "REVIEW"))
 
         label = f"{d['name']} · {it.get('sub_type_label', it['sub_type'])}"
+        slot = (it["dependent_id"], it["sub_type"])
+        first = seen_items.setdefault(slot, it)
+        if dup_rule and it.get("source") == "MANUAL" and first is not it:
+            src = "간소화 자료" if first.get("source") != "MANUAL" else "먼저 직접 추가한 항목"
+            findings.append(Finding(f"ITEM:{it['key']}:{dup_rule['code']}", dup_rule["code"], "REVIEW", dup_rule["title"],
+                                    _msg(dup_rule, d, ctx, amount=_won(it["amount"]), item=label, source=src,
+                                         existing=_won(first["amount"])),
+                                    dup_rule.get("legal_basis", ""), 0, d["id"], it["key"], it["category"]))
+            issues.append((dup_rule, "DUP"))
         if not issues:
             findings.append(Finding(f"ITEM:{it['key']}", "R-ITEM-OK", "PASS", "공제 항목",
                                     f"{label} {_won(it['amount'])} 공제 가능",
@@ -332,6 +365,8 @@ def evaluate(facts, rules):
                 findings.append(Finding(f"ITEM:{it['key']}:{rule['code']}", rule["code"], "FAIL", rule["title"],
                                         _msg(rule, d, ctx, amount=_won(it["amount"])), rule.get("legal_basis", ""),
                                         it["amount"], d["id"], it["key"], it["category"]))
+            elif kind == "DUP":
+                continue   # 위에서 이미 '중복 의심'으로 안내
             elif kind == "FAIL_NOT_CLAIMED":
                 findings.append(Finding(f"ITEM:{it['key']}:{rule['code']}:NC", rule["code"], "FAIL", rule["title"],
                                         f"{d['name']}님은 기본공제를 신청하지 않은 가족이어서 이 항목"
@@ -345,7 +380,6 @@ def evaluate(facts, rules):
                                         rule.get("legal_basis", ""), 0, d["id"], it["key"], it["category"]))
 
     # 4) 추가 증빙 요청
-    answers = facts.get("answers", {})
     for rule in _rules(ctx, "REQUIRE_DOC"):
         p = rule["params"]
         trig = p.get("trigger")

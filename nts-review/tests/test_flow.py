@@ -426,3 +426,33 @@ def test_security_headers_and_login_required(client):
     r = client.get("/login")
     assert "default-src 'self'" in r.headers["Content-Security-Policy"]
     assert r.headers["X-Frame-Options"] == "DENY"
+
+
+def test_spouse_dup_confirmation_flow(app, client):
+    start(client)
+    upload(client, build_pdf())
+    with app.app_context():
+        tr = get_tr(app)
+        form = family_form(tr, answers={"spouse_working": True})
+    html = client.get("/me/family").get_data(as_text=True)
+    assert "중복으로 인적공제" in html and 'name="q_spouse_no_dup_confirmed"' in html
+    client.post("/me/estimate-band", data={"salary_band": "S3"})
+    client.post("/me/family", data=form)
+    with app.app_context():
+        tr = get_tr(app)
+        f = next(x for x in tr.active_findings() if x.rule_code == "R-PER-SPDUP")
+        assert f.result == "REVIEW" and f.needs_response
+        assert tr.answers.get("salary_band") == "S3"      # 부양가족 저장 시 급여 구간이 지워지지 않음
+    form["q_spouse_no_dup_confirmed"] = "yes"
+    client.post("/me/family", data=form)
+    with app.app_context():
+        tr = get_tr(app)
+        f = next(x for x in tr.active_findings() if x.rule_code == "R-PER-SPDUP")
+        assert f.result == "PASS" and not f.needs_response
+    # 맞벌이 '아니요'면 확인란 값은 저장하지 않는다
+    form["q_spouse_working"] = "no"
+    client.post("/me/family", data=form)
+    with app.app_context():
+        tr = get_tr(app)
+        assert tr.answers["spouse_no_dup_confirmed"] is False
+        assert not [x for x in tr.active_findings() if x.rule_code == "R-PER-SPDUP"]

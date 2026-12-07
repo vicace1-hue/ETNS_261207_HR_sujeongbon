@@ -42,6 +42,18 @@ RULES_2026 = [
          message_template="{name}님을 사내 다른 직원도 기본공제 대상으로 신청했습니다. 한 사람만 공제받을 수 "
                           "있으니 HR 담당자가 확인합니다.",
          legal_basis="소득세법 시행령 제106조"),
+    dict(code="R-PER-SPDUP", category="PERSONAL", rule_type="EXCLUSIVE", title="배우자와 중복 인적공제 확인",
+         params={"type": "spouse_dup_confirm", "question": "spouse_working", "confirm": "spouse_no_dup_confirmed"},
+         message_template="배우자도 연말정산을 하므로, 같은 부양가족({names})을 배우자와 중복으로 인적공제"
+                          "(기본공제·자녀세액공제 등)받지 않는지 확인이 필요합니다. 부양가족 화면의 추가 확인 질문에서 "
+                          "확인란에 체크해 주세요. 배우자가 이미 공제받는 가족은 '다른 가족이 이미 공제받음'을 체크해 주세요.",
+         legal_basis="소득세법 시행령 제106조 (부양가족은 한 사람의 공제대상으로만 공제)"),
+    dict(code="R-ITEM-DUP", category="HOUSING", rule_type="EXCLUSIVE", title="직접 추가 항목 중복 의심",
+         params={"type": "manual_duplicate"},
+         message_template="직접 추가한 {item} {amount}은(는) {source}에 같은 항목({existing})이 이미 있어 중복으로 "
+                          "반영될 수 있습니다. 간소화 자료에 빠진 금액이 아니라면 직접 추가한 항목을 삭제해 주세요. "
+                          "추가분이 맞다면 'HR에 설명 남기기'로 사유를 적어 주세요.",
+         legal_basis="같은 지출을 두 번 공제할 수 없음 (주택자금·월세 등 모든 항목 공통)"),
     dict(code="R-PER-SNR", category="PERSONAL", rule_type="AGE_LIMIT", title="경로우대 추가공제",
          params={"applies_to": "SENIOR", "min_age": 70},
          message_template="{name}님은 만 {age}세로 경로우대 추가공제 대상입니다.",

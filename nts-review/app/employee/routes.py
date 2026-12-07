@@ -7,7 +7,7 @@ from flask import (Blueprint, abort, current_app, flash, redirect, render_templa
 from flask_login import current_user, login_required
 
 from ..audit import log_action
-from ..constants import INCOME_BANDS, QUESTIONS, RELATIONS, SUB_TYPES, won
+from ..constants import INCOME_BANDS, QUESTIONS, SPOUSE_CONFIRM_KEY, SPOUSE_WORKING_KEY, RELATIONS, SUB_TYPES, won
 from ..extensions import db
 from ..models import (DeductionItem, Dependent, DocFile, DocMessage, DocRequest, Finding, FindingResponse, Notification,
                       Rule, TaxReturn, TaxYear, now)
@@ -233,7 +233,9 @@ def family():
             else:
                 db.session.add(Dependent(tax_return=tr, name=new_name[:50], birth_date=nb, relation=nrel,
                                          identity_hash=identity_hash(new_name, nb), claim_basic=True))
-        answers = {key: f.get("q_" + key) == "yes" for key, _ in QUESTIONS}
+        answers = tr.answers   # 질문 외 값(세액 추정용 급여 구간 등)은 유지
+        answers.update({key: f.get("q_" + key) == "yes" for key, _ in QUESTIONS})
+        answers[SPOUSE_CONFIRM_KEY] = answers[SPOUSE_WORKING_KEY] and f.get("q_" + SPOUSE_CONFIRM_KEY) == "yes"
         tr.answers_json = json.dumps(answers)
         if errors:
             db.session.rollback()

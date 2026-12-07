@@ -61,7 +61,7 @@ def _font():
     raise RuntimeError("한글 TTF 폰트를 찾지 못했습니다.")
 
 
-def build_pdf(year=2026, worker=WORKER, sample=SAMPLE, password=None) -> bytes:
+def build_pdf(year=2026, worker=WORKER, sample=SAMPLE, password=None, extra_people=None) -> bytes:
     font = _font()
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
@@ -76,7 +76,7 @@ def build_pdf(year=2026, worker=WORKER, sample=SAMPLE, password=None) -> bytes:
     y = page_header("인적사항")
     c.drawString(40, y, f"근로자 성명 {worker[0]}  주민등록번호 {worker[1]}")
     y -= 18
-    for name, rrn in EXTRA_PEOPLE:
+    for name, rrn in (EXTRA_PEOPLE if extra_people is None else extra_people):
         c.drawString(40, y, f"부양가족 성명 {name}  주민등록번호 {rrn}")
         y -= 18
     c.showPage()

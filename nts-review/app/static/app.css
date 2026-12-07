@@ -111,3 +111,6 @@ details summary { cursor: pointer; color: var(--primary); margin: 6px 0; }
 .estimate select { margin-left: .4rem; }
 .est-total { font-size: 1.1rem; margin: .6rem 0 .3rem; }
 .impact { background: #fdf2f0; border-radius: 6px; padding: .5rem .7rem; margin: .4rem 0; }
+
+/* 맞벌이 중복공제 확인란 */
+.questions tr.sub-confirm td { background: #f6f8fc; padding-left: 1.5rem; }

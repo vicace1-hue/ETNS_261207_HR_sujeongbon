@@ -1,4 +1,6 @@
 """간소화 PDF 업로드 처리. 원본 PDF 와 비밀번호는 저장하지 않는다."""
+import hashlib
+
 from ..extensions import db
 from ..models import DeductionItem, Dependent, ParseJob
 from ..parsers import ParseError, get_parser
@@ -20,7 +22,13 @@ def ingest(tr, files, password, cfg):
     out = UploadOutcome()
     parser = get_parser(tr.tax_year)
     results = []
+    seen = set()   # 같은 파일을 두 번 선택하면 금액이 두 배로 합산되므로 한 번만 반영 (해시는 메모리에서만 사용)
     for filename, data in files:
+        digest = hashlib.sha256(data).digest()
+        if digest in seen:
+            out.warnings.append(f"{filename}: 같은 파일이 이미 선택되어 한 번만 반영했습니다.")
+            continue
+        seen.add(digest)
         try:
             validate_upload(filename, data, cfg["PDF_MAX_BYTES"], {"pdf"})
             res = parser.parse(data, password)

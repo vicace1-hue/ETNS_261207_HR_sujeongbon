@@ -62,6 +62,7 @@ def parse_lines(lines, page_count=0) -> ParseResult:
     sub_type = None
     person = None
     first_person = None
+    subtotals = []          # 현재 (항목, 사람)에서 '합계금액'(기관별 소계) 줄로 넣은 항목 — 인별합계가 오면 대체
 
     for line in lines:
         if res.tax_year is None:
@@ -76,6 +77,7 @@ def parse_lines(lines, page_count=0) -> ParseResult:
                 section = (cat, sub) if cat else None
                 sub_type = sub
                 person = None
+                subtotals = []
                 continue
 
         p = find_person(line)
@@ -86,6 +88,7 @@ def parse_lines(lines, page_count=0) -> ParseResult:
             if res.worker is None and ("근로자" in line or "소득자" in line):
                 res.worker = p
             person = p
+            subtotals = []
             if section:
                 sub_type = section[1]
             continue
@@ -103,8 +106,17 @@ def parse_lines(lines, page_count=0) -> ParseResult:
             if target is None:
                 res.warnings.append(f"{section[0]} 합계의 대상자를 찾지 못했습니다.")
                 continue
+            is_person_total = m.group(1).replace(" ", "").startswith("인별")
+            if is_person_total and subtotals:
+                # 기관별 소계를 이미 넣었다면 인별합계로 대체한다 (중복 합산 방지)
+                for it in subtotals:
+                    res.items.remove(it)
+                subtotals = []
             if amount > 0:
-                res.items.append(ParsedItem(target.key, section[0], sub_type or section[1], amount))
+                it = ParsedItem(target.key, section[0], sub_type or section[1], amount)
+                res.items.append(it)
+                if not is_person_total:
+                    subtotals.append(it)
             if section[0] in SUBTYPE_HINTS:
                 sub_type = section[1]
 

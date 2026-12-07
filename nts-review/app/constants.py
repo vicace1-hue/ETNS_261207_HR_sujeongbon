@@ -97,7 +97,12 @@ DOC_STATUS = {
 }
 
 # 추가 확인 질문 (답변에 따라 REQUIRE_DOC 규칙이 증빙을 요청한다)
+# 맞벌이 부부 중복 인적공제 확인
+SPOUSE_WORKING_KEY = "spouse_working"
+SPOUSE_CONFIRM_KEY = "spouse_no_dup_confirmed"
+
 QUESTIONS = [
+    (SPOUSE_WORKING_KEY, "배우자도 근로소득 등이 있어 따로 연말정산을 하나요? (맞벌이)"),
     ("joined_midyear", "올해 중도에 입사해서 종전 근무지 소득이 있나요?"),
     ("family_no_consent", "자료 제공에 동의하지 않아 간소화 자료가 없는 부양가족이 있나요?"),
     ("extra_education", "간소화 자료에 없는 교육비(어린이집·학원·해외 학교 등)가 있나요?"),

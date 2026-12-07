@@ -136,3 +136,30 @@ def test_doc_requests_from_answers_disabled_and_manual():
 def test_descendant_age_20_boundary(born, expected_fail):
     f, _ = run([dep(2, "LINEAL_DESCENDANT", born)])
     assert bool(results_for(f, 2, "FAIL")) is expected_fail
+
+
+# ---- 맞벌이 배우자와 중복 인적공제 확인
+def _spdup(findings):
+    return [x for x in findings if x.rule_code == "R-PER-SPDUP"]
+
+
+def test_spouse_working_without_confirm_needs_review():
+    kids = [dep(2, "LINEAL_DESCENDANT", date(2015, 1, 1), claim_child_credit=True)]
+    f, _ = run(kids, answers={"spouse_working": True})
+    s = _spdup(f)
+    assert len(s) == 1 and s[0].result == "REVIEW" and "P2" in s[0].reason
+
+
+def test_spouse_working_confirmed_passes():
+    kids = [dep(2, "LINEAL_DESCENDANT", date(2015, 1, 1))]
+    f, _ = run(kids, answers={"spouse_working": True, "spouse_no_dup_confirmed": True})
+    s = _spdup(f)
+    assert len(s) == 1 and s[0].result == "PASS"
+
+
+def test_spouse_dup_check_skipped_when_not_needed():
+    kids = [dep(2, "LINEAL_DESCENDANT", date(2015, 1, 1))]
+    assert not _spdup(run(kids, answers={"spouse_working": False})[0])        # 외벌이
+    assert not _spdup(run([], answers={"spouse_working": True})[0])           # 공제받는 가족 없음
+    spouse_only = [dep(2, "SPOUSE", date(1986, 1, 1))]
+    assert not _spdup(run(spouse_only, answers={"spouse_working": True})[0])  # 배우자 본인은 대상 아님

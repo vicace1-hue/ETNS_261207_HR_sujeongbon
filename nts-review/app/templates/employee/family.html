@@ -70,6 +70,13 @@
           <label class="check"><input type="radio" name="q_{{ key }}" value="yes" {{ 'checked' if answers.get(key) }}> 예</label>
           <label class="check"><input type="radio" name="q_{{ key }}" value="no" {{ 'checked' if not answers.get(key) }}> 아니요</label>
         </td></tr>
+      {% if key == 'spouse_working' %}
+      <tr class="sub-confirm"><td colspan="2">
+        <label class="check"><input type="checkbox" name="q_spouse_no_dup_confirmed" value="yes" {{ 'checked' if answers.get('spouse_no_dup_confirmed') }}>
+          <span>배우자와 같은 부양가족(자녀·부모 등)을 <b>중복으로 인적공제(기본공제·자녀세액공제 등)받지 않는 것</b>을 배우자와 확인했습니다.</span></label>
+        <p class="muted small">맞벌이인 경우 필수입니다. 한 가족은 부부 중 한 사람만 공제받을 수 있습니다. 배우자가 이미 공제받는 가족은 위에서 '다른 가족이 이미 공제받음'을 체크하고 기본공제 신청을 해제해 주세요.</p>
+      </td></tr>
+      {% endif %}
       {% endfor %}
     </table>
   </fieldset>

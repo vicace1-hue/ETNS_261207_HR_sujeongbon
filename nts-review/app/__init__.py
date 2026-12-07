@@ -65,7 +65,9 @@ def migrate_legacy_rejections():
 
 def create_app(test_config=None):
     load_dotenv()
-    app = Flask(__name__, instance_relative_config=True)
+    # Vercel 서버리스는 /tmp 만 쓰기 가능하다 (인스턴스마다 따로 있고 수시로 초기화되는 시연용 저장소).
+    instance_path = os.environ.get("INSTANCE_PATH") or ("/tmp/instance" if os.environ.get("VERCEL") else None)
+    app = Flask(__name__, instance_relative_config=True, instance_path=instance_path)
     app.config.from_object(Config)
     os.makedirs(app.instance_path, exist_ok=True)
     app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///" + os.path.join(app.instance_path, "app.db")
@@ -146,6 +148,9 @@ def create_app(test_config=None):
     register_cli(app)
     with app.app_context():
         init_db()
+        if os.environ.get("DEMO_AUTO_SEED", "").strip() in ("1", "true", "True", "yes"):
+            from .seeds import seed_all
+            seed_all(demo=True)   # 이미 있으면 건너뛰므로 여러 번 불러도 된다
     return app
 
 
